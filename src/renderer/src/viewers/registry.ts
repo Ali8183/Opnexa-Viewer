@@ -1,23 +1,44 @@
 import type { FileInfo, Viewer } from '../../../shared/types'
 import { HexViewer } from './HexViewer'
+import { ImageViewer } from './imageViewerPlugin'
+import { TextViewer } from './textViewerPlugin'
 
-const viewers: Viewer[] = [HexViewer]
-
-export function registerViewer(viewer: Viewer): void {
-  viewers.push(viewer)
+export interface ViewerRegistry {
+  registerViewer(viewer: Viewer): void
+  getViewer(file: FileInfo): Viewer | null
 }
 
-export function getViewer(file: FileInfo): Viewer | null {
-  let selectedViewer: Viewer | null = null
-  let highestScore = 0
+export function createViewerRegistry(): ViewerRegistry {
+  const viewers: Viewer[] = []
 
-  for (const viewer of viewers) {
-    const score = viewer.canHandle(file)
-    if (score > highestScore) {
-      highestScore = score
-      selectedViewer = viewer
+  return {
+    registerViewer(viewer) {
+      if (viewers.some((registered) => registered.id === viewer.id)) {
+        throw new Error(`Viewer ID '${viewer.id}' is already registered.`)
+      }
+      viewers.push(viewer)
+    },
+    getViewer(file) {
+      let selectedViewer: Viewer | null = null
+      let highestScore = 0
+
+      for (const viewer of viewers) {
+        const score = viewer.canHandle(file)
+        if (score > highestScore) {
+          highestScore = score
+          selectedViewer = viewer
+        }
+      }
+
+      return selectedViewer
     }
   }
-
-  return selectedViewer
 }
+
+const defaultRegistry = createViewerRegistry()
+export const registerViewer = defaultRegistry.registerViewer
+export const getViewer = defaultRegistry.getViewer
+
+registerViewer(ImageViewer)
+registerViewer(TextViewer)
+registerViewer(HexViewer)

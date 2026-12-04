@@ -1,0 +1,69 @@
+import { createElement } from 'react'
+import type { FileInfo, Viewer } from '../../../shared/types'
+import { TextViewerView } from './TextViewer'
+
+const MAX_TEXT_BYTES = 5 * 1024 * 1024
+const EXTENSION_SCORE = 60
+
+const textExtensions = new Set([
+  'txt',
+  'md',
+  'json',
+  'xml',
+  'html',
+  'htm',
+  'css',
+  'js',
+  'jsx',
+  'ts',
+  'tsx',
+  'py',
+  'java',
+  'c',
+  'cc',
+  'cpp',
+  'h',
+  'hpp',
+  'cs',
+  'go',
+  'rs',
+  'php',
+  'rb',
+  'sh',
+  'bat',
+  'ps1',
+  'sql',
+  'yaml',
+  'yml',
+  'toml',
+  'ini',
+  'csv',
+  'log',
+  'vue',
+  'svelte',
+  'swift',
+  'kt',
+  'lua',
+  'r',
+  'scala',
+  'dart'
+])
+
+function renderTextViewer(file: FileInfo, content: Uint8Array | string): React.ReactNode {
+  const text = typeof content === 'string' ? content : new TextDecoder('utf-8').decode(content)
+  return createElement(TextViewerView, { file, text })
+}
+
+export const TextViewer: Viewer = {
+  id: 'text',
+  displayName: 'TextViewer',
+  canHandle(file) {
+    if (file.detectionSource === 'magic' && !file.mimeType?.startsWith('text/')) return 0
+    if (file.mimeType?.startsWith('image/')) return 0
+    if (file.detectionSource === 'content' && file.detectedFormat === 'text') return 85
+    if (file.mimeType?.startsWith('text/') && file.detectionSource === 'magic') return 95
+    return textExtensions.has(file.extension.toLowerCase()) ? EXTENSION_SCORE : 0
+  },
+  maxBytes: () => MAX_TEXT_BYTES,
+  render: renderTextViewer
+}

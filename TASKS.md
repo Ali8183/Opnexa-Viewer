@@ -10,15 +10,18 @@
 - Magic bytes, uzantı ve içerik analiziyle format tespiti.
 - Sürükle-bırak ile dosya açma.
 - Test altyapısı (Vitest).
+- Viewer plugin registry ve en yüksek skorla seçim.
+- Monaco tabanlı, salt okunur TextViewer; UTF-8/UTF-16/Windows-1254 desteği.
+- Yakınlaştırma, kaydırma ve sığdırma kontrolleri olan ImageViewer.
+- Viewer seçimi, encoding ve viewer render testleri.
+- Web/node TypeScript proje listelerindeki shared dosya hatasının düzeltilmesi.
 
 ## Sırada
 
-- Monaco metin/kod viewer.
-- Resim viewer.
 - PDF viewer.
 
 ## Bilinen sorunlar
 
-- Henüz HexViewer dışında bir format viewer'ı veya dönüştürücü yok.
+- Henüz PDF viewer'ı veya dönüştürücü entegrasyonu yok.
 - Metadata'nın detaylandırılması ve dosya içinden metin dizeleri çıkarımı henüz
   eklenmedi.

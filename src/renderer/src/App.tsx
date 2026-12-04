@@ -1,12 +1,22 @@
 import { useRef, useState } from 'react'
-import type { FileInfo } from '../../shared/types'
+import type { FileInfo, Viewer } from '../../shared/types'
 import { getViewer } from './viewers/registry'
+import { HexViewer } from './viewers/HexViewer'
+
+type ViewerContent = Uint8Array | string
+
+function formatFileSize(size: number): string {
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
 
 function App(): React.JSX.Element {
   const [fileInfo, setFileInfo] = useState<FileInfo | null>(null)
-  const [content, setContent] = useState<Uint8Array | null>(null)
+  const [content, setContent] = useState<ViewerContent | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isDragging, setIsDragging] = useState(false)
+  const [forceHex, setForceHex] = useState(false)
   const dragDepth = useRef(0)
 
   const displayFile = async (loadFileInfo: () => Promise<FileInfo | null>): Promise<void> => {
@@ -16,9 +26,17 @@ function App(): React.JSX.Element {
       const selectedFile = await loadFileInfo()
       if (!selectedFile) return
 
-      const fileContent = await window.api.readFile(selectedFile.path, 64 * 1024)
+      const selectedViewer = getViewer(selectedFile)
+      const fileContent =
+        selectedViewer?.id === 'text'
+          ? await window.api.readTextFile(selectedFile.path, selectedViewer.maxBytes(selectedFile))
+          : await window.api.readFile(
+              selectedFile.path,
+              selectedViewer?.maxBytes(selectedFile) ?? 64 * 1024
+            )
       setFileInfo(selectedFile)
       setContent(fileContent)
+      setForceHex(false)
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : 'Dosya açılırken bilinmeyen bir hata oluştu.'
@@ -43,7 +61,8 @@ function App(): React.JSX.Element {
     })
   }
 
-  const viewer = fileInfo && content ? getViewer(fileInfo) : null
+  const viewer: Viewer | null =
+    fileInfo && content ? (forceHex ? HexViewer : getViewer(fileInfo)) : null
 
   return (
     <main
@@ -74,6 +93,20 @@ function App(): React.JSX.Element {
         <p className="error-message" role="alert">
           {error}
         </p>
+      )}
+      {viewer && fileInfo && (
+        <header className="file-info-bar">
+          <strong>{fileInfo.name}</strong>
+          <span>{formatFileSize(fileInfo.size)}</span>
+          <span>Format: {fileInfo.detectedFormat ?? 'unknown'}</span>
+          <span>MIME: {fileInfo.mimeType ?? 'unknown'}</span>
+          <span>Görüntüleyici: {viewer.displayName}</span>
+          {viewer.id !== 'hex' && (
+            <button type="button" onClick={() => setForceHex(true)}>
+              Hex olarak aç
+            </button>
+          )}
+        </header>
       )}
       {viewer && fileInfo && content ? (
         viewer.render(fileInfo, content)

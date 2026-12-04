@@ -8,7 +8,9 @@ const api = {
   getFileInfo: (path: string): Promise<FileInfo> => ipcRenderer.invoke('file:getInfo', path),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   readFile: (path: string, maxBytes: number): Promise<Uint8Array> =>
-    ipcRenderer.invoke('file:read', path, maxBytes)
+    ipcRenderer.invoke('file:read', path, maxBytes),
+  readTextFile: (path: string, maxBytes: number): Promise<string> =>
+    ipcRenderer.invoke('file:readText', path, maxBytes)
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

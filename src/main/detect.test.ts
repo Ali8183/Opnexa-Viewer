@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { detectFile, detectFormat, getFileErrorMessage } from './detect'
-import { formatHexRows } from '../renderer/src/viewers/HexViewer'
+import { formatHexRows } from '../shared/hex'
 
 const fixtures = {
   png: Uint8Array.from([
@@ -63,7 +63,11 @@ describe('format detection', () => {
 
   it('uses the extension when magic bytes are not recognized', async () => {
     const result = await detectFormat(fixtures.randomBinary, 'txt')
-    expect(result).toEqual({ detectedFormat: 'txt', mimeType: 'text/plain' })
+    expect(result).toEqual({
+      detectedFormat: 'txt',
+      mimeType: 'text/plain',
+      detectionSource: 'extension'
+    })
   })
 
   it('classifies extensionless plain text by content', async () => {
@@ -75,7 +79,11 @@ describe('format detection', () => {
 
   it('recognizes valid UTF-8 Turkish text as text', async () => {
     const result = await detectFormat(fixtures.turkishText, '')
-    expect(result).toEqual({ detectedFormat: 'text', mimeType: 'text/plain' })
+    expect(result).toEqual({
+      detectedFormat: 'text',
+      mimeType: 'text/plain',
+      detectionSource: 'content'
+    })
   })
 
   it('returns unknown for random binary and empty extensionless files', async () => {
@@ -104,7 +112,11 @@ describe('format detection', () => {
     const content = new Uint8Array(5000)
     content.set(fixtures.png, 4101)
     const result = await detectFormat(content, 'unknown-extension')
-    expect(result).toEqual({ detectedFormat: 'unknown', mimeType: 'unknown' })
+    expect(result).toEqual({
+      detectedFormat: 'unknown',
+      mimeType: 'unknown',
+      detectionSource: 'unknown'
+    })
   })
 
   it('reports a readable error when a file does not exist', async () => {

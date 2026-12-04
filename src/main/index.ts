@@ -5,8 +5,9 @@ import { join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { detectFile, getFileErrorMessage } from './detect'
+import { decodeText } from './textEncoding'
 
-const MAX_FILE_BYTES = 64 * 1024
+const MAX_FILE_BYTES = 512 * 1024 * 1024
 
 function createWindow(): void {
   // Create the browser window.
@@ -81,6 +82,9 @@ app.whenReady().then(() => {
     if (typeof path !== 'string' || !Number.isInteger(maxBytes) || maxBytes < 0) {
       throw new TypeError('Dosya yolu veya okunacak bayt sayısı geçersiz.')
     }
+    if (maxBytes > MAX_FILE_BYTES) {
+      throw new RangeError('Dosya 512 MB okuma sınırını aşıyor.')
+    }
 
     try {
       const file = await open(path, 'r')
@@ -88,6 +92,25 @@ app.whenReady().then(() => {
         const buffer = Buffer.alloc(Math.min(maxBytes, MAX_FILE_BYTES))
         const { bytesRead } = await file.read(buffer, 0, buffer.length, 0)
         return new Uint8Array(buffer.subarray(0, bytesRead))
+      } finally {
+        await file.close()
+      }
+    } catch (error) {
+      throw new Error(getFileErrorMessage(error), { cause: error })
+    }
+  })
+
+  ipcMain.handle('file:readText', async (_event, path: string, maxBytes: number) => {
+    if (typeof path !== 'string' || !Number.isInteger(maxBytes) || maxBytes < 0) {
+      throw new TypeError('Dosya yolu veya okunacak bayt sayısı geçersiz.')
+    }
+
+    try {
+      const file = await open(path, 'r')
+      try {
+        const buffer = Buffer.alloc(Math.min(maxBytes, 5 * 1024 * 1024))
+        const { bytesRead } = await file.read(buffer, 0, buffer.length, 0)
+        return decodeText(buffer.subarray(0, bytesRead)).text
       } finally {
         await file.close()
       }

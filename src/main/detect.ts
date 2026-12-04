@@ -9,9 +9,13 @@ export const CONTENT_ANALYSIS_LIMIT = 8 * 1024
 const extensionTypes: Record<string, { format: string; mimeType: string }> = {
   avif: { format: 'avif', mimeType: 'image/avif' },
   bmp: { format: 'bmp', mimeType: 'image/bmp' },
+  bat: { format: 'bat', mimeType: 'text/plain' },
   c: { format: 'c', mimeType: 'text/x-c' },
+  cc: { format: 'cpp', mimeType: 'text/x-c++' },
   csv: { format: 'csv', mimeType: 'text/csv' },
   css: { format: 'css', mimeType: 'text/css' },
+  cpp: { format: 'cpp', mimeType: 'text/x-c++' },
+  cs: { format: 'cs', mimeType: 'text/x-csharp' },
   doc: { format: 'doc', mimeType: 'application/msword' },
   docx: {
     format: 'docx',
@@ -19,21 +23,37 @@ const extensionTypes: Record<string, { format: string; mimeType: string }> = {
   },
   exe: { format: 'exe', mimeType: 'application/vnd.microsoft.portable-executable' },
   gif: { format: 'gif', mimeType: 'image/gif' },
+  go: { format: 'go', mimeType: 'text/x-go' },
   h: { format: 'h', mimeType: 'text/x-c' },
+  hpp: { format: 'cpp', mimeType: 'text/x-c++' },
   htm: { format: 'html', mimeType: 'text/html' },
   html: { format: 'html', mimeType: 'text/html' },
+  ini: { format: 'ini', mimeType: 'text/plain' },
   jpeg: { format: 'jpeg', mimeType: 'image/jpeg' },
   jpg: { format: 'jpg', mimeType: 'image/jpeg' },
+  java: { format: 'java', mimeType: 'text/x-java-source' },
   js: { format: 'js', mimeType: 'text/javascript' },
   json: { format: 'json', mimeType: 'application/json' },
+  jsx: { format: 'jsx', mimeType: 'text/jsx' },
+  kt: { format: 'kt', mimeType: 'text/x-kotlin' },
   log: { format: 'log', mimeType: 'text/plain' },
+  lua: { format: 'lua', mimeType: 'text/x-lua' },
   md: { format: 'md', mimeType: 'text/markdown' },
   mp3: { format: 'mp3', mimeType: 'audio/mpeg' },
   pdf: { format: 'pdf', mimeType: 'application/pdf' },
+  php: { format: 'php', mimeType: 'application/x-php' },
   png: { format: 'png', mimeType: 'image/png' },
+  ps1: { format: 'ps1', mimeType: 'text/plain' },
   py: { format: 'py', mimeType: 'text/x-python' },
+  rb: { format: 'rb', mimeType: 'text/x-ruby' },
+  rs: { format: 'rs', mimeType: 'text/x-rust' },
+  sh: { format: 'sh', mimeType: 'application/x-sh' },
+  sql: { format: 'sql', mimeType: 'application/sql' },
   svg: { format: 'svg', mimeType: 'image/svg+xml' },
   txt: { format: 'txt', mimeType: 'text/plain' },
+  toml: { format: 'toml', mimeType: 'application/toml' },
+  ts: { format: 'ts', mimeType: 'text/typescript' },
+  tsx: { format: 'tsx', mimeType: 'text/tsx' },
   wav: { format: 'wav', mimeType: 'audio/wav' },
   webp: { format: 'webp', mimeType: 'image/webp' },
   xml: { format: 'xml', mimeType: 'application/xml' },
@@ -92,15 +112,19 @@ function countInvalidUtf8Bytes(bytes: Uint8Array): number {
 export async function detectFormat(
   content: Uint8Array,
   extension: string
-): Promise<Pick<FileInfo, 'detectedFormat' | 'mimeType'>> {
+): Promise<Pick<FileInfo, 'detectedFormat' | 'mimeType' | 'detectionSource'>> {
   const magicType = await fileTypeFromBuffer(content.subarray(0, MAGIC_BYTES_LIMIT))
   if (magicType) {
-    return { detectedFormat: magicType.ext, mimeType: magicType.mime }
+    return { detectedFormat: magicType.ext, mimeType: magicType.mime, detectionSource: 'magic' }
   }
 
   const extensionType = extensionTypes[extension.toLowerCase()]
   if (extensionType) {
-    return { detectedFormat: extensionType.format, mimeType: extensionType.mimeType }
+    return {
+      detectedFormat: extensionType.format,
+      mimeType: extensionType.mimeType,
+      detectionSource: 'extension'
+    }
   }
 
   if (content.length > 0) {
@@ -113,11 +137,11 @@ export async function detectFormat(
     const nullRatio = nullBytes / analyzedBytes.length
     const invalidUtf8Ratio = countInvalidUtf8Bytes(analyzedBytes) / analyzedBytes.length
     if (nullRatio <= 0.01 && invalidUtf8Ratio <= 0.1) {
-      return { detectedFormat: 'text', mimeType: 'text/plain' }
+      return { detectedFormat: 'text', mimeType: 'text/plain', detectionSource: 'content' }
     }
   }
 
-  return { detectedFormat: 'unknown', mimeType: 'unknown' }
+  return { detectedFormat: 'unknown', mimeType: 'unknown', detectionSource: 'unknown' }
 }
 
 export function getFileErrorMessage(error: unknown): string {

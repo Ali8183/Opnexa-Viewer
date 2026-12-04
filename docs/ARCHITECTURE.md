@@ -30,11 +30,22 @@ formatlar HexViewer ile gösterilir.
 - `src/renderer/src/viewers`: Her dosya formatı için ayrı viewer dosyaları.
 - `src/shared`: Süreçler arasında kullanılan ortak tipler.
 
-## Viewer arayüzü
+## Viewer eklentileri
 
 Her viewer, `FileInfo` alan `canHandle(file)` metoduyla 0-100 arasında güven
-skoru döndürür ve `render` metoduyla dosya içeriğini gösterir. Registry,
-kullanılabilir viewer'lar arasından en yüksek skoru döndüreni seçer.
+skoru döndürür ve `render` metoduyla dosya içeriğini gösterir. Magic bytes
+eşleşmeleri 90 ve üzeri, uzantı eşleşmeleri yaklaşık 60, HexViewer fallback'i 1
+skor alır. Registry kullanılabilir viewer'lar arasından en yüksek skoru seçer.
+
+Her viewer kendi dosyasındadır ve `registry.ts` içinde tek bir
+`registerViewer(viewer)` çağrısıyla kaydedilir. Registry, yeni viewer eklemek için
+değiştirilmesi gereken çekirdek bir seçim algoritması içermez; seçim testi yeni
+bir viewer'ın ayrı registry'ye kaydedilebildiğini doğrular.
+
+TextViewer Monaco Editor'ı yerel paketlerden ve Vite tarafından paketlenen
+worker'lardan kullanır; ağ/CDN gerektirmez. Dosya okuma ve karakter kodlaması
+tespiti ana süreçtedir, içerik renderer'a preload IPC üzerinden aktarılır.
+ImageViewer görselleri güvenli `img` kaynağı olarak gösterir.
 
 ## Kararlar
 

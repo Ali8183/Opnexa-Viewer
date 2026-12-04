@@ -1,0 +1,86 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { FileInfo, Viewer } from '../../../shared/types'
+import { HexViewer } from './HexViewer'
+import { ImageViewer } from './imageViewerPlugin'
+import { createViewerRegistry, getViewer } from './registry'
+import { TextViewer } from './textViewerPlugin'
+
+vi.mock('./monacoSetup', () => ({
+  monaco: {
+    editor: {
+      create: () => ({ dispose: () => undefined })
+    }
+  }
+}))
+
+function makeFileInfo(values: Partial<FileInfo>): FileInfo {
+  return {
+    path: '/test/file',
+    name: 'file',
+    extension: '',
+    size: 12,
+    mimeType: 'unknown',
+    detectedFormat: 'unknown',
+    detectionSource: 'unknown',
+    ...values
+  }
+}
+
+describe('viewer scoring and selection', () => {
+  it('prefers PNG magic bytes over the extension and selects ImageViewer', () => {
+    const file = makeFileInfo({
+      extension: 'png',
+      mimeType: 'image/png',
+      detectedFormat: 'png',
+      detectionSource: 'magic'
+    })
+
+    expect(ImageViewer.canHandle(file)).toBeGreaterThanOrEqual(90)
+    expect(getViewer(file)).toBe(ImageViewer)
+  })
+
+  it('does not trust an incorrect extension over recognized image magic', () => {
+    const file = makeFileInfo({
+      extension: 'txt',
+      mimeType: 'image/png',
+      detectedFormat: 'png',
+      detectionSource: 'magic'
+    })
+
+    expect(ImageViewer.canHandle(file)).toBeGreaterThanOrEqual(90)
+    expect(TextViewer.canHandle(file)).toBe(0)
+    expect(getViewer(file)).toBe(ImageViewer)
+  })
+
+  it.each(['json', 'ts'])('selects TextViewer for a .%s file', (extension) => {
+    const file = makeFileInfo({
+      extension,
+      mimeType: extension === 'json' ? 'application/json' : 'text/plain',
+      detectedFormat: extension,
+      detectionSource: 'extension'
+    })
+
+    expect(TextViewer.canHandle(file)).toBe(60)
+    expect(getViewer(file)).toBe(TextViewer)
+  })
+
+  it('selects HexViewer for unknown binary data', () => {
+    const file = makeFileInfo({ extension: '', mimeType: 'unknown', detectionSource: 'unknown' })
+    expect(HexViewer.canHandle(file)).toBe(1)
+    expect(getViewer(file)).toBe(HexViewer)
+  })
+
+  it('allows a new plugin to be registered without changing core selection code', () => {
+    const registry = createViewerRegistry()
+    const plugin: Viewer = {
+      id: 'test-plugin',
+      displayName: 'TestPlugin',
+      canHandle: () => 99,
+      maxBytes: () => 10,
+      render: () => null
+    }
+
+    registry.registerViewer(plugin)
+    expect(registry.getViewer(makeFileInfo({}))).toBe(plugin)
+  })
+})
