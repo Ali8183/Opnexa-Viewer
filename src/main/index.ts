@@ -1,10 +1,10 @@
 import { app, shell, BrowserWindow, dialog, ipcMain } from 'electron'
 import type { OpenDialogOptions } from 'electron'
 import { open } from 'node:fs/promises'
-import { basename, extname, join } from 'node:path'
+import { join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
-import type { FileInfo } from '../shared/types'
+import { detectFile, getFileErrorMessage } from './detect'
 
 const MAX_FILE_BYTES = 64 * 1024
 
@@ -54,7 +54,7 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
 
-  ipcMain.handle('dialog:openFile', async (): Promise<FileInfo | null> => {
+  ipcMain.handle('dialog:openFile', async () => {
     const options: OpenDialogOptions = {
       properties: ['openFile']
     }
@@ -67,20 +67,14 @@ app.whenReady().then(() => {
       return null
     }
 
-    const path = result.filePaths[0]
-    const file = await open(path, 'r')
+    return detectFile(result.filePaths[0])
+  })
 
-    try {
-      const { size } = await file.stat()
-      return {
-        path,
-        name: basename(path),
-        extension: extname(path).slice(1).toLowerCase(),
-        size
-      }
-    } finally {
-      await file.close()
+  ipcMain.handle('file:getInfo', async (_event, path: string) => {
+    if (typeof path !== 'string' || path.length === 0) {
+      throw new TypeError('Dosya yolu geçersiz.')
     }
+    return detectFile(path)
   })
 
   ipcMain.handle('file:read', async (_event, path: string, maxBytes: number) => {
@@ -88,13 +82,17 @@ app.whenReady().then(() => {
       throw new TypeError('Dosya yolu veya okunacak bayt sayısı geçersiz.')
     }
 
-    const file = await open(path, 'r')
     try {
-      const buffer = Buffer.alloc(Math.min(maxBytes, MAX_FILE_BYTES))
-      const { bytesRead } = await file.read(buffer, 0, buffer.length, 0)
-      return new Uint8Array(buffer.subarray(0, bytesRead))
-    } finally {
-      await file.close()
+      const file = await open(path, 'r')
+      try {
+        const buffer = Buffer.alloc(Math.min(maxBytes, MAX_FILE_BYTES))
+        const { bytesRead } = await file.read(buffer, 0, buffer.length, 0)
+        return new Uint8Array(buffer.subarray(0, bytesRead))
+      } finally {
+        await file.close()
+      }
+    } catch (error) {
+      throw new Error(getFileErrorMessage(error), { cause: error })
     }
   })
 

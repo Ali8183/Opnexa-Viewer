@@ -1,10 +1,12 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import type { FileInfo } from '../shared/types'
 
 // Custom APIs for renderer
 const api = {
   openFile: (): Promise<FileInfo | null> => ipcRenderer.invoke('dialog:openFile'),
+  getFileInfo: (path: string): Promise<FileInfo> => ipcRenderer.invoke('file:getInfo', path),
+  getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   readFile: (path: string, maxBytes: number): Promise<Uint8Array> =>
     ipcRenderer.invoke('file:read', path, maxBytes)
 }

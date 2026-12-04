@@ -6,6 +6,8 @@ declare global {
     electron: ElectronAPI
     api: {
       openFile(): Promise<FileInfo | null>
+      getFileInfo(path: string): Promise<FileInfo>
+      getPathForFile(file: File): string
       readFile(path: string, maxBytes: number): Promise<Uint8Array>
     }
   }
