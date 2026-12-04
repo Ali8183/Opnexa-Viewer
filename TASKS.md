@@ -3,12 +3,14 @@
 ## Yapıldı
 
 - Electron + React + TypeScript iskeleti.
+- Viewer arayüzü ve registry.
+- İlk 64 KB veriyi gösteren HexViewer fallback.
+- Ana süreçte dosya okuma ve preload üzerinden IPC köprüsü.
+- Dosya Aç iletişim kutusu.
 
 ## Sırada
 
-- Viewer arayüzü ve registry.
 - Magic bytes ile format tespiti (`file-type`).
-- HexViewer fallback.
 - Sürükle-bırak ile dosya açma.
 - Monaco metin/kod viewer.
 - Resim viewer.
@@ -16,4 +18,5 @@
 
 ## Bilinen sorunlar
 
-- Henüz dosya formatı tespiti veya viewer yok.
+- Henüz HexViewer dışında bir format viewer'ı veya dönüştürücü yok.
+- Format tespiti, metadata ve metin dizeleri çıkarımı henüz eklenmedi.

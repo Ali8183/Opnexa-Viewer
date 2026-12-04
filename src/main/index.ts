@@ -1,7 +1,12 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
-import { join } from 'path'
+import { app, shell, BrowserWindow, dialog, ipcMain } from 'electron'
+import type { OpenDialogOptions } from 'electron'
+import { open } from 'node:fs/promises'
+import { basename, extname, join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import type { FileInfo } from '../shared/types'
+
+const MAX_FILE_BYTES = 64 * 1024
 
 function createWindow(): void {
   // Create the browser window.
@@ -49,8 +54,49 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
 
-  // IPC test
-  ipcMain.on('ping', () => console.log('pong'))
+  ipcMain.handle('dialog:openFile', async (): Promise<FileInfo | null> => {
+    const options: OpenDialogOptions = {
+      properties: ['openFile']
+    }
+    const focusedWindow = BrowserWindow.getFocusedWindow()
+    const result = focusedWindow
+      ? await dialog.showOpenDialog(focusedWindow, options)
+      : await dialog.showOpenDialog(options)
+
+    if (result.canceled || result.filePaths.length === 0) {
+      return null
+    }
+
+    const path = result.filePaths[0]
+    const file = await open(path, 'r')
+
+    try {
+      const { size } = await file.stat()
+      return {
+        path,
+        name: basename(path),
+        extension: extname(path).slice(1).toLowerCase(),
+        size
+      }
+    } finally {
+      await file.close()
+    }
+  })
+
+  ipcMain.handle('file:read', async (_event, path: string, maxBytes: number) => {
+    if (typeof path !== 'string' || !Number.isInteger(maxBytes) || maxBytes < 0) {
+      throw new TypeError('Dosya yolu veya okunacak bayt sayısı geçersiz.')
+    }
+
+    const file = await open(path, 'r')
+    try {
+      const buffer = Buffer.alloc(Math.min(maxBytes, MAX_FILE_BYTES))
+      const { bytesRead } = await file.read(buffer, 0, buffer.length, 0)
+      return new Uint8Array(buffer.subarray(0, bytesRead))
+    } finally {
+      await file.close()
+    }
+  })
 
   createWindow()
 

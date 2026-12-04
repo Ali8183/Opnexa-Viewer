@@ -1,8 +1,13 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
+import type { FileInfo } from '../shared/types'
 
 // Custom APIs for renderer
-const api = {}
+const api = {
+  openFile: (): Promise<FileInfo | null> => ipcRenderer.invoke('dialog:openFile'),
+  readFile: (path: string, maxBytes: number): Promise<Uint8Array> =>
+    ipcRenderer.invoke('file:read', path, maxBytes)
+}
 
 // Use `contextBridge` APIs to expose Electron APIs to
 // renderer only if context isolation is enabled, otherwise
@@ -15,8 +20,5 @@ if (process.contextIsolated) {
     console.error(error)
   }
 } else {
-  // @ts-ignore (define in dts)
-  window.electron = electronAPI
-  // @ts-ignore (define in dts)
-  window.api = api
+  Object.assign(window, { electron: electronAPI, api })
 }
