@@ -7,6 +7,7 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { strToU8, zipSync } from 'fflate'
 import { PNG } from 'pngjs'
+import * as XLSX from 'xlsx'
 import { runExecutable } from '../src/main/tools/run'
 import { getImageMagickEnvironment, getImagePageCount } from '../src/main/imageMagick'
 import { resolveToolPath } from '../src/main/tools/registry'
@@ -19,7 +20,9 @@ let fixtures: Record<string, string>
 let fixtureDirectory: string
 let app: ElectronApplication
 let page: Page
+let closingApp = false
 const consoleErrors: string[] = []
+let electronOutput = ''
 
 test.beforeAll(async () => {
   await mkdir(screenshots, { recursive: true })
@@ -83,6 +86,54 @@ test.beforeAll(async () => {
       )
     )
   )
+  paths.docx = await writeFixture(
+    'Office Türkçe &; belgesi.docx',
+    Buffer.from(
+      zipSync(
+        {
+          '[Content_Types].xml': strToU8(
+            '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>'
+          ),
+          'word/document.xml': strToU8(
+            '<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>E2E DOCX lightweight preview</w:t></w:r></w:p></w:body></w:document>'
+          )
+        },
+        { level: 0 }
+      )
+    )
+  )
+  paths.xlsx = join(fixtureDirectory, 'sample.xlsx')
+  const workbook = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(
+    workbook,
+    XLSX.utils.aoa_to_sheet([
+      ['Name', 'Value'],
+      ['Spreadsheet E2E content', 42]
+    ]),
+    'Summary'
+  )
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([['Second sheet']]), 'Details')
+  await writeFile(paths.xlsx, XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' }))
+  paths.pptx = await writeFixture(
+    'sample.pptx',
+    Buffer.from(
+      zipSync(
+        {
+          'ppt/slides/slide1.xml': strToU8(
+            '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:t>Presentation E2E title</a:t><a:t>Presentation E2E body</a:t></p:sld>'
+          ),
+          'ppt/notesSlides/notesSlide1.xml': strToU8(
+            '<p:notes xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:t>Presentation E2E speaker notes</a:t></p:notes>'
+          )
+        },
+        { level: 0 }
+      )
+    )
+  )
+  paths.legacyDoc = await writeFixture(
+    'legacy-document.doc',
+    Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00, 0x01])
+  )
   paths.ttf = await writeFixture(
     'Türkçe font örneği.ttf',
     await readFile(
@@ -142,9 +193,26 @@ test.beforeAll(async () => {
     ['-overwrite_original', '-Make=E2E Camera', '-Model=E2E Metadata Test', paths.png],
     { timeoutMs: 30_000 }
   )
+  await rm(join(tmpdir(), 'EveryFileTypeOpen', 'test-components'), {
+    recursive: true,
+    force: true
+  })
   app = await electron.launch({
     args: [join(root, 'out', 'main', 'index.js')],
     env: { ...process.env, NODE_ENV: 'test' }
+  })
+  app.process().stdout?.on('data', (chunk: Buffer) => {
+    electronOutput = `${electronOutput}${chunk.toString('utf8')}`.slice(-8000)
+  })
+  app.process().stderr?.on('data', (chunk: Buffer) => {
+    electronOutput = `${electronOutput}${chunk.toString('utf8')}`.slice(-8000)
+  })
+  app.process().on('exit', (code, signal) => {
+    if (process.env.RUN_REAL_LO_E2E === '1' && !closingApp) {
+      consoleErrors.push(
+        `Electron exited during opt-in LibreOffice E2E (code=${code}, signal=${signal}).\n${electronOutput}`
+      )
+    }
   })
   page = await app.firstWindow()
   page.on('console', (message) => {
@@ -157,8 +225,13 @@ test.beforeAll(async () => {
 })
 
 test.afterAll(async () => {
+  closingApp = true
   if (app) await app.close()
   if (fixtureDirectory) await rm(fixtureDirectory, { recursive: true, force: true })
+  await rm(join(tmpdir(), 'EveryFileTypeOpen', 'test-components'), {
+    recursive: true,
+    force: true
+  })
   expect(consoleErrors, `Unexpected renderer console errors:\n${consoleErrors.join('\n')}`).toEqual(
     []
   )
@@ -408,6 +481,75 @@ test('CBZ comics load image pages from the archive without extraction', async ()
     .toBe(512)
   await expect(page.getByText('Sayfa 1/1')).toBeVisible()
   await capture('comic')
+})
+
+test('lightweight Office previews render DOCX, workbook sheets and PPTX notes', async () => {
+  await dropFile(fixtures.docx, 'office-docx', 'OfficeViewer')
+  const docxFrame = page.frameLocator('.office-document-frame')
+  await expect(docxFrame.locator('body')).toContainText('E2E DOCX lightweight preview')
+  await expect(page.locator('.office-document-frame')).toHaveAttribute('sandbox', '')
+  await capture('office-docx')
+
+  await dropFile(fixtures.xlsx, 'office-xlsx', 'OfficeViewer')
+  await expect(page.getByRole('tab', { name: 'Summary' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Summary tablosu' })).toContainText(
+    'Spreadsheet E2E content'
+  )
+  await page.getByRole('tab', { name: 'Details' }).click()
+  await expect(page.getByRole('region', { name: 'Details tablosu' })).toContainText('Second sheet')
+  await capture('office-xlsx')
+
+  await dropFile(fixtures.pptx, 'office-pptx', 'OfficeViewer')
+  await expect(page.getByText('Presentation E2E title')).toBeVisible()
+  await expect(page.getByText('Presentation E2E speaker notes')).toBeVisible()
+  await capture('office-pptx')
+})
+
+test('real LibreOffice install converts DOCX when explicitly enabled', async () => {
+  test.skip(process.env.RUN_REAL_LO_E2E !== '1', 'Set RUN_REAL_LO_E2E=1 to download LibreOffice.')
+  test.setTimeout(20 * 60 * 1000)
+
+  await dropFile(fixtures.legacyDoc, 'real-libreoffice-prompt', 'OfficeViewer')
+  await page.getByRole('button', { name: 'İndir', exact: true }).click()
+  const promptError = page.locator('.office-component-prompt [role="alert"]')
+  const installOutcome = await Promise.race([
+    promptError.waitFor({ state: 'visible', timeout: 15 * 60 * 1000 }).then(() => 'error' as const),
+    page
+      .getByLabel(/PDF görüntüleyici$/)
+      .waitFor({ timeout: 15 * 60 * 1000 })
+      .then(() => 'ready' as const)
+  ])
+  if (installOutcome === 'error') {
+    throw new Error(`LibreOffice kurulumu başarısız: ${await promptError.innerText()}`)
+  }
+
+  await dropFile(fixtures.docx, 'real-libreoffice-docx', 'OfficeViewer')
+  await expect(page.getByLabel(/PDF görüntüleyici$/)).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByTestId('pdf-page-count')).toContainText('Sayfa 1 /')
+  await expect
+    .poll(() =>
+      page.getByTestId('pdf-page-canvas').evaluate((canvas: HTMLCanvasElement) => canvas.width)
+    )
+    .toBeGreaterThan(0)
+  await capture('real-libreoffice-docx')
+})
+
+test('component screen shows status and unsupported Office file offers Hex fallback', async () => {
+  await page.getByRole('button', { name: 'Bileşenler' }).click()
+  await expect(page.getByRole('dialog', { name: 'Bileşenler' })).toContainText('LibreOffice')
+  await expect(page.getByRole('dialog', { name: 'Bileşenler' })).toContainText('Kurulu değil')
+  await capture('component-status')
+  await page.getByRole('button', { name: 'Kapat' }).click()
+
+  await dropFile(fixtures.legacyDoc, 'office-component-prompt', 'OfficeViewer')
+  const prompt = page.locator('.office-component-prompt')
+  await expect(prompt).toContainText('Bu dosya için LibreOffice bileşeni gerekli')
+  await expect(prompt.getByRole('button', { name: 'İndir' })).toBeVisible()
+  await capture('office-component-prompt')
+  await prompt.getByRole('button', { name: 'Hex olarak aç' }).click()
+  await expect(page.getByText('Görüntüleyici: HexViewer', { exact: true })).toBeVisible()
+  await expect(page.locator('.hex-viewer')).toBeVisible()
+  await capture('office-component-hex')
 })
 
 test('archive contents are listed without extracting files', async () => {

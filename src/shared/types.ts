@@ -49,6 +49,44 @@ export interface ComicBook {
   truncated: boolean
 }
 
+export type SpreadsheetCell = string | number | boolean | null
+
+export interface SpreadsheetSheet {
+  name: string
+  rows: SpreadsheetCell[][]
+  truncated: boolean
+}
+
+export interface OfficeSlide {
+  number: number
+  text: string[]
+  notes: string[]
+}
+
+export interface OptionalComponentStatus {
+  id: 'libreoffice'
+  name: string
+  version: string
+  sizeBytes: number
+  installed: boolean
+}
+
+export interface ComponentDownloadProgress {
+  jobId: string
+  componentId: 'libreoffice'
+  percent: number
+}
+
+export type OfficePreview =
+  | { kind: 'docx'; html: string }
+  | { kind: 'workbook'; sheets: SpreadsheetSheet[]; truncated: boolean }
+  | { kind: 'pptx'; slides: OfficeSlide[]; truncated: boolean }
+  | { kind: 'pdf'; content: Uint8Array }
+  | {
+      kind: 'requires-component'
+      component: Pick<OptionalComponentStatus, 'id' | 'name' | 'sizeBytes'>
+    }
+
 export interface MetadataItem {
   key: string
   value: string
@@ -107,6 +145,7 @@ export type ViewerContent = Uint8Array | string | ArchiveListing | EbookDocument
 
 export interface ViewerRenderContext {
   updateFileInfo?(changes: Partial<FileInfo>): void
+  openAsHex?(): void
 }
 
 export interface Viewer {

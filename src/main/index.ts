@@ -24,7 +24,18 @@ import { extractRawEmbeddedPreview } from './rawPreview'
 import { readFileMetadata } from './metadata'
 import { getToolStatus, requireToolPath, resolveToolPath } from './tools/registry'
 import type { ToolRuntime } from './tools/registry'
-import type { ConversionProgress, FileInfo, ToolStatusSummary } from '../shared/types'
+import { ComponentManager } from './components/manager'
+import type { ComponentProgress } from './components/manager'
+import { openOfficeFile } from './office/service'
+import type {
+  ComponentDownloadProgress,
+  ConversionProgress,
+  FileInfo,
+  OptionalComponentStatus,
+  OfficePreview,
+  ToolStatusSummary
+} from '../shared/types'
+import type { ComponentId } from './components/registry'
 
 const MAX_FILE_BYTES = 512 * 1024 * 1024
 const MAX_CONVERTED_IMAGE_BYTES = 100 * 1024 * 1024
@@ -46,7 +57,12 @@ const activeConversions = new Map<
   string,
   { controller: AbortController; sender: WebContents; finished: Promise<void>; finish: () => void }
 >()
+const activeComponentDownloads = new Map<
+  string,
+  { controller: AbortController; sender: WebContents; finished: Promise<void>; finish: () => void }
+>()
 let conversionCache: ConversionCache | null = null
+let componentManager: ComponentManager | null = null
 let cacheShutdownStarted = false
 let cacheShutdownComplete = false
 
@@ -186,11 +202,27 @@ function getConversionCache(): ConversionCache {
   return conversionCache
 }
 
+function getComponentManager(): ComponentManager {
+  if (!componentManager) throw new Error('Bileşen yöneticisi henüz hazır değil.')
+  return componentManager
+}
+
 function validateJobId(value: unknown): string {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(value)) {
     throw new TypeError('Dönüştürme işlem kimliği geçersiz.')
   }
   return value
+}
+
+function validateComponentId(value: unknown): ComponentId {
+  if (value !== 'libreoffice') throw new TypeError('Bileşen kimliği geçersiz.')
+  return value
+}
+
+function requireApplicationWindow(sender: WebContents): void {
+  if (!BrowserWindow.fromWebContents(sender)) {
+    throw new Error('Bu pencere uygulama işlemine yetkili değil.')
+  }
 }
 
 function startConversion(
@@ -216,6 +248,29 @@ function startConversion(
   return job
 }
 
+function startComponentDownload(
+  sender: WebContents,
+  jobId: string
+): {
+  controller: AbortController
+  finished: Promise<void>
+  finish: () => void
+} {
+  if (!BrowserWindow.fromWebContents(sender)) {
+    throw new Error('Bu pencere bileşen indirmeye yetkili değil.')
+  }
+  if (activeComponentDownloads.has(jobId)) {
+    throw new Error('Bu bileşen indirme kimliği zaten kullanımda.')
+  }
+  let finish = (): void => undefined
+  const finished = new Promise<void>((resolveFinished) => {
+    finish = resolveFinished
+  })
+  const job = { controller: new AbortController(), sender, finished, finish }
+  activeComponentDownloads.set(jobId, job)
+  return job
+}
+
 function reportConversionProgress(sender: WebContents, jobId: string, percent: number): void {
   if (sender.isDestroyed()) return
   const progress: ConversionProgress = {
@@ -223,6 +278,20 @@ function reportConversionProgress(sender: WebContents, jobId: string, percent: n
     percent: Math.min(100, Math.max(0, Math.round(percent)))
   }
   sender.send('conversion:progress', progress)
+}
+
+function reportComponentProgress(
+  sender: WebContents,
+  jobId: string,
+  progress: ComponentProgress
+): void {
+  if (sender.isDestroyed()) return
+  const update: ComponentDownloadProgress = {
+    jobId,
+    componentId: progress.componentId,
+    percent: Math.min(100, Math.max(0, Math.round(progress.percent)))
+  }
+  sender.send('components:progress', update)
 }
 
 function createWindow(): void {
@@ -265,6 +334,11 @@ app.whenReady().then(() => {
   conversionCache = new ConversionCache(
     join(app.getPath('temp'), 'EveryFileTypeOpen', 'conversion-cache')
   )
+  const componentDirectory =
+    process.env.NODE_ENV === 'test'
+      ? join(app.getPath('temp'), 'EveryFileTypeOpen', 'test-components')
+      : join(app.getPath('userData'), 'components')
+  componentManager = new ComponentManager(componentDirectory)
 
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.electron')
@@ -363,6 +437,56 @@ app.whenReady().then(() => {
   ipcMain.handle('ebook:open', async (_event, path: unknown) => {
     const authorizedPath = requireAuthorizedPath(path)
     return openEbookFile(authorizedPath, getConversionCache())
+  })
+
+  ipcMain.handle(
+    'office:open',
+    async (event, path: unknown, rawJobId: unknown): Promise<OfficePreview> => {
+      const authorizedPath = requireAuthorizedPath(path)
+      const jobId = validateJobId(rawJobId)
+      const job = startConversion(event.sender, jobId)
+      try {
+        return await openOfficeFile(authorizedPath, {
+          components: getComponentManager(),
+          cache: getConversionCache(),
+          signal: job.controller.signal,
+          onProgress: (percent) => reportConversionProgress(event.sender, jobId, percent)
+        })
+      } finally {
+        activeConversions.delete(jobId)
+        job.finish()
+      }
+    }
+  )
+
+  ipcMain.handle('components:list', async (event): Promise<OptionalComponentStatus[]> => {
+    requireApplicationWindow(event.sender)
+    return getComponentManager().getStatuses()
+  })
+
+  ipcMain.handle('components:install', async (event, rawId: unknown, rawJobId: unknown) => {
+    const componentId = validateComponentId(rawId)
+    const jobId = validateJobId(rawJobId)
+    const job = startComponentDownload(event.sender, jobId)
+    try {
+      return await getComponentManager().install(componentId, job.controller.signal, (progress) =>
+        reportComponentProgress(event.sender, jobId, progress)
+      )
+    } finally {
+      activeComponentDownloads.delete(jobId)
+      job.finish()
+    }
+  })
+
+  ipcMain.handle('components:cancel', async (event, rawJobId: unknown) => {
+    const jobId = validateJobId(rawJobId)
+    const job = activeComponentDownloads.get(jobId)
+    if (job && job.sender.id === event.sender.id) job.controller.abort()
+  })
+
+  ipcMain.handle('components:remove', async (event, rawId: unknown) => {
+    requireApplicationWindow(event.sender)
+    await getComponentManager().remove(validateComponentId(rawId))
   })
 
   ipcMain.handle('archive:readComicPage', async (_event, path: unknown, rawPageIndex: unknown) => {
@@ -563,7 +687,7 @@ app.on('before-quit', (event) => {
   event.preventDefault()
   if (cacheShutdownStarted) return
   cacheShutdownStarted = true
-  const jobs = [...activeConversions.values()]
+  const jobs = [...activeConversions.values(), ...activeComponentDownloads.values()]
   for (const job of jobs) job.controller.abort()
   void Promise.all(jobs.map((job) => job.finished))
     .then(() => conversionCache?.clear())

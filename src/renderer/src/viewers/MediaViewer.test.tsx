@@ -28,6 +28,12 @@ beforeEach(() => {
     readTextFile: vi.fn(),
     listArchive: vi.fn(),
     openEbook: vi.fn(),
+    openOffice: vi.fn(),
+    getComponentStatuses: vi.fn().mockResolvedValue([]),
+    installComponent: vi.fn(),
+    cancelComponentInstall: vi.fn().mockResolvedValue(undefined),
+    removeComponent: vi.fn().mockResolvedValue(undefined),
+    onComponentProgress: vi.fn().mockReturnValue(() => undefined),
     readComicPage: vi.fn(),
     convertMedia: vi.fn().mockResolvedValue({
       mediaUrl: 'app-file://converted-token/media',

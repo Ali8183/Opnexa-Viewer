@@ -9,6 +9,7 @@ import type {
 } from '../../shared/types'
 import { getViewer } from './viewers/registry'
 import { HexViewer } from './viewers/HexViewer'
+import { ComponentManagerPanel } from './components/ComponentManagerPanel'
 
 type ViewerContent = Uint8Array | string | ArchiveListing | EbookDocument | ComicBook
 
@@ -30,6 +31,7 @@ function App(): React.JSX.Element {
   const [metadataLoading, setMetadataLoading] = useState(false)
   const [metadataError, setMetadataError] = useState<string | null>(null)
   const [metadataSearch, setMetadataSearch] = useState('')
+  const [componentsOpen, setComponentsOpen] = useState(false)
   const dragDepth = useRef(0)
   const metadataRequestId = useRef(0)
   const updateFileInfo = useCallback((changes: Partial<FileInfo>) => {
@@ -69,6 +71,7 @@ function App(): React.JSX.Element {
       setMetadataLoading(false)
       setMetadataError(null)
       setMetadataSearch('')
+      setComponentsOpen(false)
       metadataRequestId.current += 1
     } catch (cause) {
       setError(
@@ -174,7 +177,15 @@ function App(): React.JSX.Element {
         <button type="button" onClick={() => void openFile()}>
           Dosya Aç
         </button>
+        <button
+          type="button"
+          aria-expanded={componentsOpen}
+          onClick={() => setComponentsOpen((open) => !open)}
+        >
+          Bileşenler
+        </button>
       </nav>
+      {componentsOpen && <ComponentManagerPanel onClose={() => setComponentsOpen(false)} />}
       {error && (
         <p className="error-message" role="alert">
           {error}
@@ -202,7 +213,12 @@ function App(): React.JSX.Element {
       {viewer && fileInfo && content ? (
         <div className={`viewer-layout${metadataOpen ? ' metadata-open' : ''}`}>
           <div className="viewer-content">
-            {viewer.render(fileInfo, content, { updateFileInfo })}
+            {viewer.render(fileInfo, content, {
+              updateFileInfo,
+              openAsHex: () => {
+                void openAsHex()
+              }
+            })}
           </div>
           {metadataOpen && (
             <aside className="metadata-panel" aria-label="Dosya Hakkında">

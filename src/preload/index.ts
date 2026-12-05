@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import type {
   ArchiveListing,
+  ComponentDownloadProgress,
   ConversionProgress,
   ConvertedMedia,
   EbookDocument,
@@ -10,6 +11,8 @@ import type {
   ImageConversionResult,
   MediaProbeInfo,
   MetadataGroup,
+  OfficePreview,
+  OptionalComponentStatus,
   ToolStatusSummary
 } from '../shared/types'
 
@@ -26,6 +29,24 @@ const api = {
   listArchive: (path: string): Promise<ArchiveListing> => ipcRenderer.invoke('archive:list', path),
   openEbook: (path: string): Promise<EbookDocument | ComicBook> =>
     ipcRenderer.invoke('ebook:open', path),
+  openOffice: (path: string, jobId: string): Promise<OfficePreview> =>
+    ipcRenderer.invoke('office:open', path, jobId),
+  getComponentStatuses: (): Promise<OptionalComponentStatus[]> =>
+    ipcRenderer.invoke('components:list'),
+  installComponent: (componentId: 'libreoffice', jobId: string): Promise<OptionalComponentStatus> =>
+    ipcRenderer.invoke('components:install', componentId, jobId),
+  cancelComponentInstall: (jobId: string): Promise<void> =>
+    ipcRenderer.invoke('components:cancel', jobId),
+  removeComponent: (componentId: 'libreoffice'): Promise<void> =>
+    ipcRenderer.invoke('components:remove', componentId),
+  onComponentProgress: (callback: (progress: ComponentDownloadProgress) => void): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      progress: ComponentDownloadProgress
+    ): void => callback(progress)
+    ipcRenderer.on('components:progress', listener)
+    return () => ipcRenderer.removeListener('components:progress', listener)
+  },
   readComicPage: (
     path: string,
     pageIndex: number

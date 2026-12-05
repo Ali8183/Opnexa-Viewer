@@ -8,6 +8,8 @@ out
 e2e-screenshots/
 test-results/
 playwright-report/
+resources/bin/**
+!resources/bin/imagemagick/
 resources/bin/imagemagick/*
 !resources/bin/imagemagick/README.txt
 resources/bin/.imagemagick-stage-*/

@@ -7,6 +7,7 @@ import { ArchiveViewer } from './archiveViewerPlugin'
 import { createViewerRegistry, getViewer } from './registry'
 import { TextViewer } from './textViewerPlugin'
 import { PdfViewer } from './pdfViewerPlugin'
+import { OfficeViewer } from './officeViewerPlugin'
 
 vi.mock('./monacoSetup', () => ({
   monaco: {
@@ -89,6 +90,21 @@ describe('viewer scoring and selection', () => {
     expect(getViewer(audio)).toBe(MediaViewer)
     expect(getViewer(archive)).toBe(ArchiveViewer)
     expect(getViewer(makeFileInfo({ extension: 'pdf', detectedFormat: 'pdf' }))).toBe(PdfViewer)
+  })
+
+  it('selects OfficeViewer by ZIP magic or Office extension', () => {
+    const docx = makeFileInfo({
+      extension: 'docx',
+      mimeType: 'application/zip',
+      detectedFormat: 'zip',
+      detectionSource: 'magic'
+    })
+    const legacyDoc = makeFileInfo({ extension: 'doc', detectionSource: 'extension' })
+
+    expect(OfficeViewer.canHandle(docx)).toBe(100)
+    expect(getViewer(docx)).toBe(OfficeViewer)
+    expect(OfficeViewer.canHandle(legacyDoc)).toBe(60)
+    expect(getViewer(legacyDoc)).toBe(OfficeViewer)
   })
 
   it('allows a new plugin to be registered without changing core selection code', () => {

@@ -41,17 +41,52 @@
   kısıtlamaları.
 - ImageMagick güvenlik, çok sayfalı dönüşüm, RAW seçimi, font/ebook parser ve
   Electron E2E testleri.
+- Kullanıcı onaylı isteğe bağlı bileşen altyapısı: HTTPS alan adı allowlist'i,
+  yönlendirme denetimi, SHA-256/boyut doğrulaması, indirme ilerlemesi/iptali,
+  atomik kurulum, durum ve kaldırma IPC'leri.
+- DOCX hafif önizlemesi: Mammoth HTML çıktısı DOMPurify ile temizlenir ve
+  ağ/scriptsiz sandbox iframe'de gösterilir.
+- XLS/XLSX/XLSM/ODS/CSV/TSV hafif viewer'ı: resmi SheetJS CE 0.20.3,
+  hesaplanmış hücre değerleri, sayfa sekmeleri, satır sanallaştırma ve
+  100.000 satır/1.000.000 hücre sınırı.
+- PPTX slayt metin/notları önizlemesi ve Office ZIP/XML zip-bomb, DTD/entity
+  güvenlik sınırları.
+- DOCX ZIP imzasında Office viewer'ın arşiv viewer'ına tercih edilmesi ve PPTX
+  konuşmacı notlarının önizlemede açık gösterilmesi.
+- İsteğe bağlı LibreOffice 26.2.7 MSI'nın SHA-256 sonrası `msiexec /a` ile
+  kullanıcı bileşen klasörüne çıkarılması; izole profille makro kapalı
+  PDF dönüşümü ve mevcut PdfViewer'a aktarım.
+- Bileşenler ekranı, Office dosyası için indirme/Hex tercihi ve indirme iptali.
+- Bileşen indirme, Office parser/güvenlik, LibreOffice komut ve Office viewer
+  birim/E2E testleri.
+- Windows x64 `electron-builder --dir` çıktısında sidecar payload'ının
+  744.220.417 bayt / 709,74 MiB ve toplam unpacked uygulamanın
+  1.358.868.954 bayt / 1.295,92 MiB olarak ölçülmesi; ImageMagick'i opsiyonel
+  yapmanın teorik tasarrufunun raporlanması.
 
 ## Sırada
 
-- LibreOffice ile ofis belgelerini dönüştürme/önizleme.
 - Diğer formatlar için yeni viewer eklentileri ve HexViewer metin dizeleri.
+- Gerçek LibreOffice MSI indirme/çıkarma ve DOCX→PDF dönüşümünü bağlantı
+  sıfırlanmayan bir ağda doğrulama.
 
 ## Bilinen sorunlar
 
-- ImageMagick portable binary'si Windows x64'e özeldir ve kurulu pakette
-  yaklaşık 250.63 MiB yer kaplar; diğer platformlarda araç bulunamadı durumu
-  korunur.
+- Mevcut sidecar payload'ı (platforma özgü npm paket varyantları ve
+  ImageMagick dahil) 744.300.934 bayt / 709,82 MiB açılmış boyuttadır.
+  ImageMagick bunun 262.807.458 bayt / 250,63 MiB bölümüdür; isteğe bağlı
+  yapılmasının teorik kazancı raporlandı, bu görevde değişiklik yapılmadı.
+  ImageMagick ve indirilen araç binary'leri git dışında tutulur.
+- LibreOffice indirme bileşeni yalnız Windows x64 için yapılandırılmıştır;
+  çevrimdışı kullanımda veya kullanıcı indirmeyi reddederse hafif desteği
+  olmayan belgeler HexViewer'a düşer.
+- Bu ortamda LibreOffice'in resmi MSI indirme denemesi TLS sırasında
+  `ECONNRESET` ile kesildi; gerçek kurulum ve dönüşüm E2E'si doğrulanamadı.
+  İsteğe bağlı kontrol `RUN_REAL_LO_E2E=1` ile çalıştırılır; standart E2E
+  paketine dahil değildir.
+- `pages`, `key`, `numbers`, `pub`, `wps` ve bazı Visio/Publisher içeriklerinin
+  LibreOffice ile dönüştürülebilmesi belgedeki dosya özelliklerine bağlıdır;
+  başarısız dönüşümlerde hata ve Hex fallback'i korunur.
 - EPS/AI için Ghostscript yoktur. RAW dosyalarının tamamında gömülü JPEG
   önizlemesi bulunmaz; ImageMagick'in RAW delegate'i de her kamera modelini
   desteklemeyebilir.

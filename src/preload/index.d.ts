@@ -1,6 +1,7 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
 import type {
   ArchiveListing,
+  ComponentDownloadProgress,
   ConversionProgress,
   ConvertedMedia,
   EbookDocument,
@@ -9,6 +10,8 @@ import type {
   ImageConversionResult,
   MediaProbeInfo,
   MetadataGroup,
+  OfficePreview,
+  OptionalComponentStatus,
   ToolStatusSummary
 } from '../shared/types'
 
@@ -23,6 +26,12 @@ declare global {
       readTextFile(path: string, maxBytes: number): Promise<string>
       listArchive(path: string): Promise<ArchiveListing>
       openEbook(path: string): Promise<EbookDocument | ComicBook>
+      openOffice(path: string, jobId: string): Promise<OfficePreview>
+      getComponentStatuses(): Promise<OptionalComponentStatus[]>
+      installComponent(componentId: 'libreoffice', jobId: string): Promise<OptionalComponentStatus>
+      cancelComponentInstall(jobId: string): Promise<void>
+      removeComponent(componentId: 'libreoffice'): Promise<void>
+      onComponentProgress(callback: (progress: ComponentDownloadProgress) => void): () => void
       readComicPage(path: string, pageIndex: number): Promise<{ content: Uint8Array; name: string }>
       convertMedia(path: string, jobId: string): Promise<ConvertedMedia>
       convertImage(path: string, pageIndex: number, jobId: string): Promise<ImageConversionResult>

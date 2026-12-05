@@ -1,0 +1,345 @@
+import DOMPurify from 'dompurify'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type {
+  FileInfo,
+  OfficePreview,
+  OptionalComponentStatus,
+  SpreadsheetCell,
+  SpreadsheetSheet,
+  ViewerRenderContext
+} from '../../../shared/types'
+import { PdfViewerView } from './PdfViewer'
+
+function createJobId(prefix: string): string {
+  return `${prefix}-${crypto.randomUUID()}`
+}
+
+function createSandboxedOfficeHtml(html: string): string {
+  const cleanHtml = DOMPurify.sanitize(html, {
+    USE_PROFILES: { html: true },
+    FORBID_TAGS: ['iframe', 'object', 'embed', 'form', 'style'],
+    FORBID_ATTR: ['href', 'srcset', 'style']
+  })
+  const parsed = new DOMParser().parseFromString(cleanHtml, 'text/html')
+  for (const image of parsed.querySelectorAll<HTMLImageElement>('img[src]')) {
+    if (!/^data:image\/(?:png|jpeg|gif|webp);base64,/i.test(image.src)) {
+      image.removeAttribute('src')
+    }
+  }
+  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"><main>${parsed.body.innerHTML}</main>`
+}
+
+function SpreadsheetPreview({
+  sheets,
+  truncated
+}: {
+  sheets: SpreadsheetSheet[]
+  truncated: boolean
+}): React.JSX.Element {
+  const [selectedSheet, setSelectedSheet] = useState(sheets[0]?.name ?? '')
+  const [scrollPosition, setScrollPosition] = useState({ sheet: sheets[0]?.name ?? '', top: 0 })
+  const scrollTop = scrollPosition.sheet === selectedSheet ? scrollPosition.top : 0
+  const sheet = sheets.find((item) => item.name === selectedSheet) ?? sheets[0]
+  const rowHeight = 28
+  const viewportHeight = 560
+  const firstRow = Math.max(0, Math.floor(scrollTop / rowHeight) - 2)
+  const visibleCount = Math.ceil(viewportHeight / rowHeight) + 4
+  const visibleRows = sheet?.rows.slice(firstRow, firstRow + visibleCount) ?? []
+  const columnCount = Math.max(1, ...visibleRows.map((row) => row.length))
+  const bottomRows = Math.max(0, (sheet?.rows.length ?? 0) - firstRow - visibleRows.length)
+
+  return (
+    <section className="file-viewer office-workbook" aria-label="Tablo önizlemesi">
+      {truncated && (
+        <p role="status" className="office-truncated">
+          Büyük tablo kısaltıldı (en fazla 100.000 satır ve 1.000.000 hücre).
+        </p>
+      )}
+      <div className="office-sheet-tabs" role="tablist" aria-label="Sayfalar">
+        {sheets.map((item) => (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={selectedSheet === item.name}
+            key={item.name}
+            onClick={() => setSelectedSheet(item.name)}
+          >
+            {item.name}
+          </button>
+        ))}
+      </div>
+      {sheet ? (
+        <div
+          className="office-sheet-viewport"
+          onScroll={(event) =>
+            setScrollPosition({ sheet: selectedSheet, top: event.currentTarget.scrollTop })
+          }
+          style={{ height: viewportHeight }}
+          role="region"
+          aria-label={`${sheet.name} tablosu`}
+        >
+          <table aria-rowcount={sheet.rows.length}>
+            <tbody>
+              {firstRow > 0 && (
+                <tr aria-hidden="true">
+                  <td colSpan={columnCount} style={{ height: firstRow * rowHeight, padding: 0 }} />
+                </tr>
+              )}
+              {visibleRows.map((row, index) => (
+                <tr key={firstRow + index} style={{ height: rowHeight }}>
+                  <th scope="row">{firstRow + index + 1}</th>
+                  {row.map((cell, cellIndex) => (
+                    <td key={cellIndex}>{formatCell(cell)}</td>
+                  ))}
+                </tr>
+              ))}
+              {bottomRows > 0 && (
+                <tr aria-hidden="true">
+                  <td
+                    colSpan={columnCount}
+                    style={{ height: bottomRows * rowHeight, padding: 0 }}
+                  />
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p>Tabloda gösterilebilir sayfa bulunamadı.</p>
+      )}
+    </section>
+  )
+}
+
+function formatCell(value: SpreadsheetCell): string {
+  return value === null ? '' : String(value)
+}
+
+function PresentationPreview({
+  slides,
+  truncated
+}: {
+  slides: Array<{ number: number; text: string[]; notes: string[] }>
+  truncated: boolean
+}): React.JSX.Element {
+  return (
+    <section className="file-viewer office-presentation" aria-label="Slayt metinleri">
+      {truncated && <p role="status">Sunum 1.000 slayt sınırında kısaltıldı.</p>}
+      {slides.length === 0 && <p>Sunumda gösterilebilir slayt bulunamadı.</p>}
+      {slides.map((slide) => (
+        <article className="office-slide" key={slide.number}>
+          <h2>Slayt {slide.number}</h2>
+          {slide.text.map((line, index) => (
+            <p key={index}>{line}</p>
+          ))}
+          {slide.notes.length > 0 && (
+            <details open>
+              <summary>Konuşmacı notları</summary>
+              {slide.notes.map((line, index) => (
+                <p key={index}>{line}</p>
+              ))}
+            </details>
+          )}
+        </article>
+      ))}
+    </section>
+  )
+}
+
+function OfficeDocumentPreview({
+  file,
+  html
+}: {
+  file: FileInfo
+  html: string
+}): React.JSX.Element {
+  const sandboxedHtml = useMemo(() => createSandboxedOfficeHtml(html), [html])
+  return (
+    <section className="file-viewer office-document" aria-label={`${file.name} belge önizlemesi`}>
+      <iframe
+        className="office-document-frame"
+        title={`${file.name} belge içeriği`}
+        sandbox=""
+        srcDoc={sandboxedHtml}
+      />
+    </section>
+  )
+}
+
+function ComponentRequired({
+  file,
+  component,
+  context,
+  onInstalled
+}: {
+  file: FileInfo
+  component: Extract<OfficePreview, { kind: 'requires-component' }>['component']
+  context?: ViewerRenderContext
+  onInstalled: () => Promise<void>
+}): React.JSX.Element {
+  const [downloading, setDownloading] = useState(false)
+  const [progress, setProgress] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const downloadJobId = useRef<string | null>(null)
+  const sizeMb = Math.ceil(component.sizeBytes / (1024 * 1024))
+
+  useEffect(
+    () => () => {
+      if (downloadJobId.current) void window.api.cancelComponentInstall(downloadJobId.current)
+    },
+    []
+  )
+
+  const startDownload = async (): Promise<void> => {
+    const jobId = createJobId('component')
+    downloadJobId.current = jobId
+    const unsubscribe = window.api.onComponentProgress((update) => {
+      if (update.jobId === jobId) setProgress(update.percent)
+    })
+    setDownloading(true)
+    setProgress(0)
+    setError(null)
+    try {
+      const status: OptionalComponentStatus = await window.api.installComponent(component.id, jobId)
+      if (!status.installed) throw new Error('LibreOffice kurulumu tamamlanmadı.')
+      downloadJobId.current = null
+      await onInstalled()
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : 'Bileşen indirilirken bilinmeyen bir hata oluştu.'
+      )
+    } finally {
+      unsubscribe()
+      setDownloading(false)
+      downloadJobId.current = null
+    }
+  }
+
+  const cancelDownload = (): void => {
+    if (downloadJobId.current) void window.api.cancelComponentInstall(downloadJobId.current)
+  }
+
+  return (
+    <section className="file-viewer office-component-prompt" aria-label="LibreOffice bileşeni">
+      <p>
+        Bu dosya için {component.name} bileşeni gerekli (~{sizeMb} MB). İndirilsin mi?
+      </p>
+      {downloading && (
+        <div className="office-download-progress" role="status">
+          <progress max={100} value={progress} />
+          <span>{progress}%</span>
+          <button type="button" onClick={cancelDownload}>
+            İptal
+          </button>
+        </div>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <div className="office-prompt-actions">
+        <button type="button" onClick={() => void startDownload()} disabled={downloading}>
+          İndir
+        </button>
+        <button type="button" onClick={() => context?.openAsHex?.()}>
+          Hex olarak aç
+        </button>
+      </div>
+      {file.size === 0 && <p>Boş Office dosyaları dönüştürülemez.</p>}
+    </section>
+  )
+}
+
+export function OfficeViewerView({
+  file,
+  context
+}: {
+  file: FileInfo
+  context?: ViewerRenderContext
+}): React.JSX.Element {
+  const [preview, setPreview] = useState<OfficePreview | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [conversionProgress, setConversionProgress] = useState(0)
+  const conversionJobId = useRef<string | null>(null)
+
+  const loadOffice = useCallback(async (): Promise<void> => {
+    const jobId = createJobId('office')
+    conversionJobId.current = jobId
+    setLoading(true)
+    setError(null)
+    setConversionProgress(0)
+    try {
+      setPreview(await window.api.openOffice(file.path, jobId))
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Office dosyası açılamadı.')
+    } finally {
+      setLoading(false)
+      conversionJobId.current = null
+    }
+  }, [file.path])
+
+  useEffect(() => {
+    let active = true
+    const jobId = createJobId('office')
+    conversionJobId.current = jobId
+    const unsubscribe = window.api.onConversionProgress((update) => {
+      if (update.jobId === conversionJobId.current) setConversionProgress(update.percent)
+    })
+    void window.api
+      .openOffice(file.path, jobId)
+      .then((result) => {
+        if (active) setPreview(result)
+      })
+      .catch((cause: unknown) => {
+        if (active) setError(cause instanceof Error ? cause.message : 'Office dosyası açılamadı.')
+      })
+      .finally(() => {
+        if (!active) return
+        setLoading(false)
+        conversionJobId.current = null
+      })
+    return () => {
+      active = false
+      unsubscribe()
+      if (conversionJobId.current === jobId) {
+        conversionJobId.current = null
+        void window.api.cancelConversion(jobId)
+      }
+    }
+  }, [file.path])
+
+  if (loading) {
+    return (
+      <p className="file-viewer" role="status">
+        Office dosyası hazırlanıyor… {conversionProgress > 0 ? `${conversionProgress}%` : ''}
+      </p>
+    )
+  }
+  if (error) {
+    return (
+      <section className="file-viewer" role="alert">
+        <p>{error}</p>
+        <button type="button" onClick={() => context?.openAsHex?.()}>
+          Hex olarak aç
+        </button>
+      </section>
+    )
+  }
+  if (!preview) return <p className="file-viewer">Office önizlemesi alınamadı.</p>
+
+  if (preview.kind === 'requires-component') {
+    return (
+      <ComponentRequired
+        key={file.path}
+        file={file}
+        component={preview.component}
+        context={context}
+        onInstalled={loadOffice}
+      />
+    )
+  }
+  if (preview.kind === 'pdf') return <PdfViewerView file={file} content={preview.content} />
+  if (preview.kind === 'docx') return <OfficeDocumentPreview file={file} html={preview.html} />
+  if (preview.kind === 'workbook') {
+    return <SpreadsheetPreview sheets={preview.sheets} truncated={preview.truncated} />
+  }
+  return <PresentationPreview slides={preview.slides} truncated={preview.truncated} />
+}
