@@ -74,9 +74,14 @@
 
 ## Sırada
 
-- Diğer formatlar için yeni viewer eklentileri ve HexViewer metin dizeleri.
-- Gerçek LibreOffice MSI indirme/çıkarma ve DOCX→PDF dönüşümünü bağlantı
-  sıfırlanmayan bir ağda doğrulama.
+- Çalıştırılabilir dosyalar (PE/ELF/Mach-O).
+- Disk imajları.
+- Strings ve entropi analizi.
+- CAD formatları.
+- Bilimsel formatlar (HDF5/NetCDF).
+- Eski formatlar.
+- Paketleme ve boyut küçültme.
+- Performans iyileştirmeleri.
 
 ## Bilinen sorunlar
 
