@@ -20,13 +20,32 @@
 - Güvenli app-file protokolüyle akış sağlayan ses/video viewer.
 - ZIP, TAR/TAR.GZ, 7z ve RAR arşiv listeleme viewer'ı; 10.000 girdi sınırı.
 - Viewer, arşiv sınırı ve medya protokolü güvenlik testleri.
+- FFmpeg, FFprobe, ExifTool ve 7-Zip sidecar kayıt sistemi; paketleme ve lisans
+  notları.
+- Güvenli `execFile` çalıştırıcısı: timeout, iptal, çıktı limiti ve eksik araç
+  durumları.
+- 500 MB sınırlandırmalı dönüştürme cache'i, IPC ilerleme/iptal ve FFprobe
+  medya bilgileri.
+- FFmpeg medya/görsel dönüştürme: MP4 (H.264/AAC), MP3 ve PNG çıktıları.
+- Açılır, arama yapılabilen Dosya Hakkında metadata paneli; metadata ana
+  süreçte, yerel olarak ve talep üzerine okunur.
+- Sidecar çalıştırma, cache, FFprobe, metadata, dönüştürme ve özel karakterli
+  dosya yolları için birim testleri.
+- FFmpeg AVI dönüştürme, TIFF önizleme ve ExifTool metadata akışı için Electron
+  E2E senaryoları.
 
 ## Sırada
 
-- Diğer formatlar için yeni viewer eklentileri.
+- ImageMagick entegrasyonu ve RAW araçlarıyla FFmpeg'in desteklemediği HEIC,
+  HEIF, JPEG XL, TGA ve kamera RAW/DNG görsellerini açma.
+- LibreOffice ile ofis belgelerini dönüştürme/önizleme.
+- Diğer formatlar için yeni viewer eklentileri ve HexViewer metin dizeleri.
 
 ## Bilinen sorunlar
 
-- Metadata'nın detaylandırılması ve dosya içinden metin dizeleri çıkarımı henüz
-  eklenmedi.
-- Ses/video codec oynatma kabiliyeti Electron/Chromium build'ine bağlıdır.
+- FFmpeg'in codec ve format kapsamı paketlenen binary build'ine bağlıdır;
+  TIFF, PSD ve OpenEXR decoder'ları doğrulanmıştır, diğer görsel formatları için
+  build'e göre dönüştürme başarısız olabilir.
+- Ses/video yerel oynatma desteği Electron/Chromium build'ine ve medya codec'ine
+  bağlıdır; desteklenmeyen türlerde FFmpeg dönüştürmesi sunulur.
+- HexViewer içinde dosya metin dizelerinin çıkarımı henüz eklenmedi.

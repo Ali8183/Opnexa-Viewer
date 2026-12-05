@@ -63,6 +63,34 @@ Playwright Electron E2E testleri geçici test dosyaları oluşturur, dialog yeri
 dosya-bazlı drag/drop olayları kullanır ve ekran görüntülerini
 `e2e-screenshots/` altında saklar.
 
+## Yan araçlar ve dönüştürme
+
+`src/main/tools/registry.ts`, FFmpeg, FFprobe, ExifTool ve 7-Zip araçlarını
+kaydeder; geliştirmede npm paketlerinden, paketlenmiş uygulamada
+`resources/` altındaki `asarUnpack` dosyalarından yollarını çözer. Araç
+durumu/sürümü ayrıca sorgulanabilir. `src/main/tools/run.ts` araçları
+`execFile` ile, shell kullanmadan ve argüman dizisi olarak çalıştırır; varsayılan
+zaman aşımı, çıktı sınırı ve `AbortSignal` iptali uygular.
+
+Dönüştürme çıktıları işletim sisteminin geçici dizinindeki
+`EveryFileTypeOpen/conversion-cache` altında tutulur. Cache anahtarı canonical
+dosya yolu, değiştirilme zamanı, boyut ve hedef formata dayanır; toplamı 500
+MB'ı aşınca eski girdiler temizlenir ve uygulama kapanırken cache temizlenir.
+İlerleme yüzdesi ve iptal IPC üzerinden iletilir. FFmpeg video çıktısını
+H.264/AAC MP4, ses çıktısını MP3, desteklenen özel görselleri PNG yapar;
+FFprobe süre, akış, codec, çözünürlük ve bitrate bilgisini sağlar.
+
+FFmpeg'in kullanılabilir formatları dağıtılan binary yapılandırmasına bağlıdır.
+Bu projede doğrulanan Windows binary'sinde TIFF, PSD ve OpenEXR decoder'ları
+bulunur; HEIC/HEIF, JPEG XL, TGA ve kamera RAW/DNG decoder'ları bulunmaz.
+Desteklenmeyen görsel formatları açıkça hata verir; sonraki genişletme
+ImageMagick/RAW araç entegrasyonudur. Binary lisans ayrıntıları için
+[THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md) belgesine bakın.
+
+Metadata, kullanıcı “Dosya Hakkında” panelini açtığında ExifTool ile ana
+süreçte okunur; arama/gruplama yereldir ve metadata hiçbir ağ isteğine
+gönderilmez.
+
 ## Kararlar
 
 - Sıfırdan parser yazmak yerine hazır kütüphaneler ve araçlar kullanılır.

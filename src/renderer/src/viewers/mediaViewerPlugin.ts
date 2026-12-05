@@ -2,7 +2,33 @@ import { createElement } from 'react'
 import type { Viewer } from '../../../shared/types'
 import { MediaViewerView } from './MediaViewer'
 
-const mediaExtensions = new Set(['mp3', 'wav', 'ogg', 'flac', 'm4a', 'aac', 'mp4', 'webm', 'mkv'])
+const mediaExtensions = new Set([
+  '3gp',
+  'aac',
+  'ac3',
+  'aiff',
+  'amr',
+  'avi',
+  'flac',
+  'flv',
+  'm4a',
+  'mkv',
+  'mov',
+  'mp2',
+  'mp3',
+  'mp4',
+  'mpg',
+  'mpeg',
+  'mts',
+  'm2ts',
+  'ogg',
+  'opus',
+  'ts',
+  'wav',
+  'webm',
+  'wma',
+  'wmv'
+])
 
 export const MediaViewer: Viewer = {
   id: 'media',

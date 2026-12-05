@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { ArchiveListing, FileInfo, Viewer } from '../../shared/types'
+import type { ArchiveListing, FileInfo, MetadataGroup, Viewer } from '../../shared/types'
 import { getViewer } from './viewers/registry'
 import { HexViewer } from './viewers/HexViewer'
 
@@ -17,7 +17,14 @@ function App(): React.JSX.Element {
   const [error, setError] = useState<string | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [forceHex, setForceHex] = useState(false)
+  const [metadataOpen, setMetadataOpen] = useState(false)
+  const [metadataGroups, setMetadataGroups] = useState<MetadataGroup[]>([])
+  const [metadataLoaded, setMetadataLoaded] = useState(false)
+  const [metadataLoading, setMetadataLoading] = useState(false)
+  const [metadataError, setMetadataError] = useState<string | null>(null)
+  const [metadataSearch, setMetadataSearch] = useState('')
   const dragDepth = useRef(0)
+  const metadataRequestId = useRef(0)
 
   const displayFile = async (loadFileInfo: () => Promise<FileInfo | null>): Promise<void> => {
     setError(null)
@@ -44,6 +51,13 @@ function App(): React.JSX.Element {
       setFileInfo(selectedFile)
       setContent(fileContent)
       setForceHex(false)
+      setMetadataOpen(false)
+      setMetadataGroups([])
+      setMetadataLoaded(false)
+      setMetadataLoading(false)
+      setMetadataError(null)
+      setMetadataSearch('')
+      metadataRequestId.current += 1
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : 'Dosya açılırken bilinmeyen bir hata oluştu.'
@@ -79,6 +93,47 @@ function App(): React.JSX.Element {
       setError(cause instanceof Error ? cause.message : 'Dosya hex görünümünde açılamadı.')
     }
   }
+
+  const toggleMetadata = (): void => {
+    const opening = !metadataOpen
+    setMetadataOpen(opening)
+    if (!opening || !fileInfo || metadataLoaded || metadataLoading) return
+
+    const requestId = ++metadataRequestId.current
+    setMetadataLoading(true)
+    setMetadataError(null)
+    void window.api
+      .readMetadata(fileInfo.path)
+      .then((groups) => {
+        if (requestId !== metadataRequestId.current) return
+        setMetadataGroups(groups)
+        setMetadataLoaded(true)
+      })
+      .catch((cause: unknown) => {
+        if (requestId !== metadataRequestId.current) return
+        setMetadataError(
+          cause instanceof Error ? cause.message : 'Dosya metadata bilgisi okunamadı.'
+        )
+      })
+      .finally(() => {
+        if (requestId === metadataRequestId.current) setMetadataLoading(false)
+      })
+  }
+
+  const filteredMetadata = metadataGroups
+    .map((group) => {
+      const query = metadataSearch.trim().toLocaleLowerCase()
+      if (!query || group.name.toLocaleLowerCase().includes(query)) return group
+      return {
+        ...group,
+        items: group.items.filter(
+          (item) =>
+            item.key.toLocaleLowerCase().includes(query) ||
+            item.value.toLocaleLowerCase().includes(query)
+        )
+      }
+    })
+    .filter((group) => group.items.length > 0)
 
   const viewer: Viewer | null =
     fileInfo && content ? (forceHex ? HexViewer : getViewer(fileInfo)) : null
@@ -125,10 +180,56 @@ function App(): React.JSX.Element {
               Hex olarak aç
             </button>
           )}
+          <button type="button" aria-expanded={metadataOpen} onClick={toggleMetadata}>
+            Dosya Hakkında
+          </button>
         </header>
       )}
       {viewer && fileInfo && content ? (
-        viewer.render(fileInfo, content)
+        <div className={`viewer-layout${metadataOpen ? ' metadata-open' : ''}`}>
+          <div className="viewer-content">{viewer.render(fileInfo, content)}</div>
+          {metadataOpen && (
+            <aside className="metadata-panel" aria-label="Dosya Hakkında">
+              <div className="metadata-heading">
+                <h2>Dosya Hakkında</h2>
+                <button type="button" onClick={() => setMetadataOpen(false)}>
+                  Kapat
+                </button>
+              </div>
+              <label>
+                Ara
+                <input
+                  type="search"
+                  value={metadataSearch}
+                  onChange={(event) => setMetadataSearch(event.target.value)}
+                  placeholder="Metadata içinde ara"
+                />
+              </label>
+              {metadataLoading && <p>Metadata okunuyor…</p>}
+              {metadataError && (
+                <p className="metadata-error" role="alert">
+                  {metadataError}
+                </p>
+              )}
+              {metadataLoaded && filteredMetadata.length === 0 && (
+                <p>Aramayla eşleşen metadata bulunamadı.</p>
+              )}
+              {filteredMetadata.map((group) => (
+                <section className="metadata-group" key={group.name}>
+                  <h3>{group.name}</h3>
+                  <dl>
+                    {group.items.map((item) => (
+                      <div key={`${group.name}:${item.key}`}>
+                        <dt>{item.key}</dt>
+                        <dd>{item.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              ))}
+            </aside>
+          )}
+        </div>
       ) : (
         <p className="empty-state">Görüntülemek için bir dosya açın.</p>
       )}

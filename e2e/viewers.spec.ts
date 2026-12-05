@@ -1,4 +1,5 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
@@ -6,9 +7,11 @@ import type { ElectronApplication, Page } from '@playwright/test'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { strToU8, zipSync } from 'fflate'
 import { PNG } from 'pngjs'
+import { runExecutable } from '../src/main/tools/run'
 
 const root = resolve('.')
 const screenshots = join(root, 'e2e-screenshots')
+const appRequire = createRequire(join(root, 'package.json'))
 let fixtures: Record<string, string>
 let fixtureDirectory: string
 let app: ElectronApplication
@@ -51,6 +54,54 @@ test.beforeAll(async () => {
     Buffer.from([0x00, 0xff, 0x80, 0x02, 0xfe, 0x00, 0x91, 0xc3])
   )
   paths.wav = await writeFixture('sample.wav', createWaveFile())
+  const ffmpegPath = appRequire('ffmpeg-static') as string
+  const exifToolPath = appRequire('exiftool-vendored.exe') as string
+  paths.avi = join(fixtureDirectory, 'örnek boşluk &; tırnak.avi')
+  await runExecutable(
+    ffmpegPath,
+    [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc=size=320x240:rate=15',
+      '-t',
+      '1',
+      '-c:v',
+      'mpeg4',
+      '-an',
+      paths.avi
+    ],
+    { timeoutMs: 30_000 }
+  )
+  paths.tiff = await writeFixture('metadata sample.tiff', Buffer.alloc(0))
+  await runExecutable(
+    ffmpegPath,
+    [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-y',
+      '-f',
+      'lavfi',
+      '-i',
+      'testsrc2=size=128x96:rate=1',
+      '-frames:v',
+      '1',
+      '-c:v',
+      'tiff',
+      paths.tiff
+    ],
+    { timeoutMs: 30_000 }
+  )
+  await runExecutable(
+    exifToolPath,
+    ['-overwrite_original', '-Make=E2E Camera', '-Model=E2E Metadata Test', paths.tiff],
+    { timeoutMs: 30_000 }
+  )
   app = await electron.launch({
     args: [join(root, 'out', 'main', 'index.js')],
     env: { ...process.env, NODE_ENV: 'test' }
@@ -62,10 +113,6 @@ test.beforeAll(async () => {
   page.on('pageerror', (error) => consoleErrors.push(error.message))
   await page.waitForSelector('.toolbar')
 
-  paths.mp4 = await writeFixture(
-    'unsupported-codec.mp4',
-    Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d])
-  )
   fixtures = paths
 })
 
@@ -201,7 +248,7 @@ test('PDF pages render and page navigation/zoom work', async () => {
   await capture('pdf')
 })
 
-test('audio loads and unsupported video codecs show the conversion fallback', async () => {
+test('audio loads and unsupported AVI playback offers the conversion fallback', async () => {
   await dropFile(fixtures.wav, 'audio', 'MediaViewer')
   const audio = page.getByTestId('audio-player')
   await expect(audio).toHaveAttribute('src', /^app-file:\/\/.+\/media$/)
@@ -210,12 +257,9 @@ test('audio loads and unsupported video codecs show the conversion fallback', as
     .toBeGreaterThan(0)
   await capture('audio')
 
-  await dropFile(fixtures.mp4, 'video', 'MediaViewer')
+  await dropFile(fixtures.avi, 'video', 'MediaViewer')
   const video = page.getByTestId('video-player')
   await expect(video).toHaveAttribute('src', /^app-file:\/\/.+\/media$/)
-  await expect
-    .poll(() => video.evaluate((element: HTMLVideoElement) => element.error?.code ?? 0))
-    .toBeGreaterThan(0)
   await expect(video).toBeVisible()
   await expect(page.locator('.media-error')).toContainText(
     'Bu format doğrudan oynatılamıyor, dönüştürme gerekir.'
@@ -227,6 +271,42 @@ test('audio loads and unsupported video codecs show the conversion fallback', as
   await expect(page.getByText('Görüntüleyici: HexViewer', { exact: true })).toBeVisible()
   await expect(page.locator('.hex-viewer')).toBeVisible()
   await capture('hex-toggle')
+})
+
+test('FFmpeg converts an AVI with shell metacharacters into a playable MP4', async () => {
+  await dropFile(fixtures.avi, 'converted-avi', 'MediaViewer')
+  const video = page.getByTestId('video-player')
+  await expect(page.locator('.media-error')).toContainText(
+    'Bu format doğrudan oynatılamıyor, dönüştürme gerekir.'
+  )
+  await page.getByRole('button', { name: 'Dönüştürerek aç' }).click()
+  await expect
+    .poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState))
+    .toBeGreaterThan(0)
+  await expect
+    .poll(() => video.evaluate((element: HTMLVideoElement) => element.duration))
+    .toBeGreaterThan(0)
+  await expect(video).toHaveAttribute('src', /^app-file:\/\/.+\/media$/)
+  await capture('converted-avi')
+})
+
+test('TIFF conversion opens in ImageViewer and metadata loads in the details panel', async () => {
+  await dropFile(fixtures.tiff, 'tiff', 'ImageViewer')
+  await expect(page.getByText(/FFmpeg ile PNG’ye dönüştürmeyi/)).toBeVisible()
+  await page.getByRole('button', { name: 'PNG’ye dönüştür' }).click()
+  const image = page.locator('.image-viewport img')
+  await expect
+    .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
+    .toBe(128)
+  await capture('converted-tiff')
+
+  await page.getByRole('button', { name: 'Dosya Hakkında', exact: true }).click()
+  const metadataPanel = page.getByRole('complementary', { name: 'Dosya Hakkında' })
+  await expect(metadataPanel.getByText('E2E Camera')).toBeVisible()
+  await expect(metadataPanel.getByText('E2E Metadata Test')).toBeVisible()
+  await metadataPanel.getByRole('searchbox').fill('E2E Camera')
+  await expect(metadataPanel.getByText('E2E Camera')).toBeVisible()
+  await capture('tiff-metadata')
 })
 
 test('archive contents are listed without extracting files', async () => {

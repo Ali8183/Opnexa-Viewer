@@ -1,8 +1,48 @@
 import { createElement } from 'react'
 import type { FileInfo, Viewer } from '../../../shared/types'
-import { ImageViewerView } from './ImageViewer'
+import { ImageConversionViewer, ImageViewerView } from './ImageViewer'
 
-const imageExtensions = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'svg', 'avif'])
+const imageExtensions = new Set([
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'bmp',
+  'ico',
+  'svg',
+  'avif',
+  'tif',
+  'tiff',
+  'heic',
+  'heif',
+  'jxl',
+  'psd',
+  'dng',
+  'tga',
+  'exr',
+  'cr2',
+  'nef',
+  'arw',
+  'orf',
+  'rw2'
+])
+const conversionExtensions = new Set([
+  'tif',
+  'tiff',
+  'heic',
+  'heif',
+  'jxl',
+  'psd',
+  'dng',
+  'tga',
+  'exr',
+  'cr2',
+  'nef',
+  'arw',
+  'orf',
+  'rw2'
+])
 const EXTENSION_SCORE = 60
 
 export const ImageViewer: Viewer = {
@@ -15,9 +55,12 @@ export const ImageViewer: Viewer = {
     if (file.detectionSource === 'magic') return 0
     return imageExtensions.has(file.extension.toLowerCase()) ? EXTENSION_SCORE : 0
   },
-  maxBytes: (file) => file.size,
+  maxBytes: (file) => (conversionExtensions.has(file.extension.toLowerCase()) ? 0 : file.size),
   render(file: FileInfo, content) {
     if (!(content instanceof Uint8Array)) return null
+    if (conversionExtensions.has(file.extension.toLowerCase()) && content.length === 0) {
+      return createElement(ImageConversionViewer, { file })
+    }
     return createElement(ImageViewerView, { file, content })
   }
 }

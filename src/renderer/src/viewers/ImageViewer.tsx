@@ -84,22 +84,20 @@ export function ImageViewerView({
             src={source}
             alt={file.name}
             draggable={false}
-            onLoad={(event) =>
-              (() => {
-                const width = event.currentTarget.naturalWidth
-                const height = event.currentTarget.naturalHeight
-                setDimensions({ width, height })
-                if (viewport.current && width > 0 && height > 0) {
-                  setScale(
-                    Math.min(
-                      (viewport.current.clientWidth - 32) / width,
-                      (viewport.current.clientHeight - 32) / height,
-                      10
-                    )
+            onLoad={(event) => {
+              const width = event.currentTarget.naturalWidth
+              const height = event.currentTarget.naturalHeight
+              setDimensions({ width, height })
+              if (viewport.current && width > 0 && height > 0) {
+                setScale(
+                  Math.min(
+                    (viewport.current.clientWidth - 32) / width,
+                    (viewport.current.clientHeight - 32) / height,
+                    10
                   )
-                }
-              })()
-            }
+                )
+              }
+            }}
             onError={() => setDimensions(null)}
             style={
               dimensions
@@ -109,6 +107,68 @@ export function ImageViewerView({
           />
         )}
       </div>
+    </section>
+  )
+}
+
+export function ImageConversionViewer({ file }: { file: FileInfo }): React.JSX.Element {
+  const [convertedContent, setConvertedContent] = useState<Uint8Array | null>(null)
+  const [conversionError, setConversionError] = useState<string | null>(null)
+  const [jobId, setJobId] = useState<string | null>(null)
+  const [progress, setProgress] = useState(0)
+  const [isConverting, setIsConverting] = useState(false)
+
+  useEffect(() => {
+    if (!jobId) return
+    return window.api.onConversionProgress((update) => {
+      if (update.jobId === jobId) setProgress(update.percent)
+    })
+  }, [jobId])
+
+  const convertImage = async (): Promise<void> => {
+    const newJobId = window.crypto.randomUUID()
+    setJobId(newJobId)
+    setProgress(0)
+    setIsConverting(true)
+    setConversionError(null)
+    try {
+      setConvertedContent(await window.api.convertImage(file.path, newJobId))
+    } catch (error) {
+      setConversionError(error instanceof Error ? error.message : 'Görsel dönüştürülemedi.')
+    } finally {
+      setIsConverting(false)
+      setJobId(null)
+    }
+  }
+
+  const cancelConversion = (): void => {
+    if (jobId) void window.api.cancelConversion(jobId)
+  }
+
+  if (convertedContent) {
+    return <ImageViewerView file={{ ...file, mimeType: 'image/png' }} content={convertedContent} />
+  }
+
+  return (
+    <section className="file-viewer image-conversion-viewer">
+      <p>Bu görsel biçimi doğrudan açılamıyor. FFmpeg ile PNG’ye dönüştürmeyi deneyin.</p>
+      {conversionError && (
+        <p className="conversion-error" role="alert">
+          {conversionError}
+        </p>
+      )}
+      {isConverting ? (
+        <div className="conversion-progress">
+          <span>Dönüştürülüyor: {progress}%</span>
+          <button type="button" onClick={cancelConversion}>
+            İptal
+          </button>
+        </div>
+      ) : (
+        <button type="button" onClick={() => void convertImage()}>
+          PNG’ye dönüştür
+        </button>
+      )}
     </section>
   )
 }

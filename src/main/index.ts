@@ -1,7 +1,7 @@
 import { app, shell, BrowserWindow, dialog, ipcMain, protocol } from 'electron'
-import type { OpenDialogOptions } from 'electron'
+import type { OpenDialogOptions, WebContents } from 'electron'
 import { createReadStream } from 'node:fs'
-import { open, realpath, stat } from 'node:fs/promises'
+import { open, readFile, realpath, stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import { extname, isAbsolute, join, resolve } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -10,22 +10,53 @@ import { detectFile, getFileErrorMessage } from './detect'
 import { decodeText } from './textEncoding'
 import { listArchiveEntries } from './archive'
 import { MediaRegistry } from './mediaRegistry'
-import type { FileInfo } from '../shared/types'
+import { ConversionCache } from './convert/cache'
+import {
+  convertImageFile,
+  convertMediaFile,
+  probeMediaFile,
+  convertibleImageExtensions
+} from './convert/service'
+import { readFileMetadata } from './metadata'
+import { getToolStatus, requireToolPath, resolveToolPath } from './tools/registry'
+import type { ToolRuntime } from './tools/registry'
+import type { ConversionProgress, FileInfo, ToolStatusSummary } from '../shared/types'
 
 const MAX_FILE_BYTES = 512 * 1024 * 1024
+const MAX_CONVERTED_IMAGE_BYTES = 100 * 1024 * 1024
 const authorizedFiles = new Set<string>()
 const mediaRegistry = new MediaRegistry()
+const activeConversions = new Map<
+  string,
+  { controller: AbortController; sender: WebContents; finished: Promise<void>; finish: () => void }
+>()
+let conversionCache: ConversionCache | null = null
+let cacheShutdownStarted = false
+let cacheShutdownComplete = false
 
 const mediaMimeTypes: Record<string, string> = {
   aac: 'audio/aac',
+  ac3: 'audio/ac3',
+  amr: 'audio/amr',
+  avi: 'video/x-msvideo',
+  flv: 'video/x-flv',
   flac: 'audio/flac',
   m4a: 'audio/mp4',
+  mov: 'video/quicktime',
   mkv: 'video/x-matroska',
   mp3: 'audio/mpeg',
+  mp2: 'audio/mpeg',
   mp4: 'video/mp4',
+  mpg: 'video/mpeg',
+  mpeg: 'video/mpeg',
   ogg: 'audio/ogg',
+  opus: 'audio/ogg',
+  ts: 'video/mp2t',
+  '3gp': 'video/3gpp',
   wav: 'audio/wav',
-  webm: 'video/webm'
+  webm: 'video/webm',
+  wma: 'audio/x-ms-wma',
+  wmv: 'video/x-ms-wmv'
 }
 
 protocol.registerSchemesAsPrivileged([
@@ -126,6 +157,58 @@ async function handleMediaRequest(request: Request): Promise<Response> {
   return new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>, { status, headers })
 }
 
+function getToolRuntime(): ToolRuntime {
+  return {
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    projectRoot: app.getAppPath()
+  }
+}
+
+function getConversionCache(): ConversionCache {
+  if (!conversionCache) throw new Error('Dönüştürme servisi henüz hazır değil.')
+  return conversionCache
+}
+
+function validateJobId(value: unknown): string {
+  if (typeof value !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(value)) {
+    throw new TypeError('Dönüştürme işlem kimliği geçersiz.')
+  }
+  return value
+}
+
+function startConversion(
+  sender: WebContents,
+  jobId: string
+): {
+  controller: AbortController
+  finished: Promise<void>
+  finish: () => void
+} {
+  if (!BrowserWindow.fromWebContents(sender)) {
+    throw new Error('Bu pencere dönüştürme başlatmaya yetkili değil.')
+  }
+  if (activeConversions.has(jobId)) {
+    throw new Error('Bu dönüştürme işlem kimliği zaten kullanımda.')
+  }
+  let finish = (): void => undefined
+  const finished = new Promise<void>((resolveFinished) => {
+    finish = resolveFinished
+  })
+  const job = { controller: new AbortController(), sender, finished, finish }
+  activeConversions.set(jobId, job)
+  return job
+}
+
+function reportConversionProgress(sender: WebContents, jobId: string, percent: number): void {
+  if (sender.isDestroyed()) return
+  const progress: ConversionProgress = {
+    jobId,
+    percent: Math.min(100, Math.max(0, Math.round(percent)))
+  }
+  sender.send('conversion:progress', progress)
+}
+
 function createWindow(): void {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
@@ -163,6 +246,9 @@ function createWindow(): void {
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
   protocol.handle('app-file', handleMediaRequest)
+  conversionCache = new ConversionCache(
+    join(app.getPath('temp'), 'EveryFileTypeOpen', 'conversion-cache')
+  )
 
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.electron')
@@ -258,6 +344,85 @@ app.whenReady().then(() => {
     return listArchiveEntries(authorizedPath, extension)
   })
 
+  ipcMain.handle('tools:status', async (): Promise<ToolStatusSummary[]> => {
+    const toolIds = ['ffmpeg', 'ffprobe', 'exiftool', '7z'] as const
+    const statuses = await Promise.all(toolIds.map((id) => getToolStatus(id, getToolRuntime())))
+    return statuses.map(({ id, name, installed, version, error }) => ({
+      id,
+      name,
+      installed,
+      version,
+      ...(error ? { error } : {})
+    }))
+  })
+
+  ipcMain.handle('media:probe', async (_event, path: unknown) => {
+    const authorizedPath = requireAuthorizedPath(path)
+    const ffprobePath = requireToolPath('ffprobe', getToolRuntime())
+    return probeMediaFile(authorizedPath, ffprobePath)
+  })
+
+  ipcMain.handle('metadata:read', async (_event, path: unknown) => {
+    const authorizedPath = requireAuthorizedPath(path)
+    const exifToolPath = requireToolPath('exiftool', getToolRuntime())
+    return readFileMetadata(authorizedPath, exifToolPath)
+  })
+
+  ipcMain.handle('conversion:media', async (event, path: unknown, rawJobId: unknown) => {
+    const authorizedPath = requireAuthorizedPath(path)
+    const jobId = validateJobId(rawJobId)
+    const job = startConversion(event.sender, jobId)
+    try {
+      const converted = await convertMediaFile(authorizedPath, {
+        cache: getConversionCache(),
+        binaryPath: requireToolPath('ffmpeg', getToolRuntime()),
+        ffprobePath: resolveToolPath('ffprobe', getToolRuntime()) ?? undefined,
+        signal: job.controller.signal,
+        onProgress: (percent) => reportConversionProgress(event.sender, jobId, percent)
+      })
+      const { token } = mediaRegistry.authorize(converted.path)
+      return {
+        mediaUrl: `app-file://${token}/media`,
+        outputFormat: converted.outputFormat
+      }
+    } finally {
+      activeConversions.delete(jobId)
+      job.finish()
+    }
+  })
+
+  ipcMain.handle('conversion:image', async (event, path: unknown, rawJobId: unknown) => {
+    const authorizedPath = requireAuthorizedPath(path)
+    const extension = extname(authorizedPath).slice(1).toLowerCase()
+    if (!convertibleImageExtensions.has(extension)) {
+      throw new TypeError('Bu görsel biçimi FFmpeg dönüştürmesi için desteklenmiyor.')
+    }
+    const jobId = validateJobId(rawJobId)
+    const job = startConversion(event.sender, jobId)
+    try {
+      const converted = await convertImageFile(authorizedPath, {
+        cache: getConversionCache(),
+        binaryPath: requireToolPath('ffmpeg', getToolRuntime()),
+        signal: job.controller.signal,
+        onProgress: (percent) => reportConversionProgress(event.sender, jobId, percent)
+      })
+      const info = await stat(converted.path)
+      if (info.size > MAX_CONVERTED_IMAGE_BYTES) {
+        throw new RangeError('Dönüştürülen görsel 100 MB renderer sınırını aşıyor.')
+      }
+      return new Uint8Array(await readFile(converted.path))
+    } finally {
+      activeConversions.delete(jobId)
+      job.finish()
+    }
+  })
+
+  ipcMain.handle('conversion:cancel', async (event, rawJobId: unknown) => {
+    const jobId = validateJobId(rawJobId)
+    const job = activeConversions.get(jobId)
+    if (job && job.sender.id === event.sender.id) job.controller.abort()
+  })
+
   createWindow()
 
   app.on('activate', function () {
@@ -274,6 +439,24 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit()
   }
+})
+
+app.on('before-quit', (event) => {
+  if (!conversionCache || cacheShutdownComplete) return
+  event.preventDefault()
+  if (cacheShutdownStarted) return
+  cacheShutdownStarted = true
+  const jobs = [...activeConversions.values()]
+  for (const job of jobs) job.controller.abort()
+  void Promise.all(jobs.map((job) => job.finished))
+    .then(() => conversionCache?.clear())
+    .catch((error: unknown) => {
+      console.error('Dönüştürme cache’i temizlenemedi:', error)
+    })
+    .finally(() => {
+      cacheShutdownComplete = true
+      app.quit()
+    })
 })
 
 // In this file you can include the rest of your app's specific main process

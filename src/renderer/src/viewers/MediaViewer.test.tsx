@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FileInfo } from '../../../shared/types'
 import { MediaViewerView } from './MediaViewer'
 
@@ -16,18 +16,104 @@ const audioFile: FileInfo = {
   mediaUrl: 'app-file://test-token/media'
 }
 
-describe('MediaViewerView', () => {
-  afterEach(() => cleanup())
+let api: Window['api']
 
-  it('renders audio controls and reports an unsupported codec', () => {
+beforeEach(() => {
+  vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('probably')
+  api = {
+    openFile: vi.fn().mockResolvedValue(null),
+    getFileInfo: vi.fn(),
+    getPathForFile: vi.fn(),
+    readFile: vi.fn(),
+    readTextFile: vi.fn(),
+    listArchive: vi.fn(),
+    convertMedia: vi.fn().mockResolvedValue({
+      mediaUrl: 'app-file://converted-token/media',
+      outputFormat: 'mp3'
+    }),
+    convertImage: vi.fn(),
+    cancelConversion: vi.fn().mockResolvedValue(undefined),
+    onConversionProgress: vi.fn().mockReturnValue(() => undefined),
+    getMediaInfo: vi.fn().mockResolvedValue({
+      durationSeconds: 1,
+      bitrate: 128000,
+      streams: [
+        {
+          type: 'audio',
+          codec: 'aac',
+          width: null,
+          height: null,
+          bitrate: null,
+          sampleRate: 44100,
+          channels: 2
+        }
+      ]
+    }),
+    readMetadata: vi.fn().mockResolvedValue([]),
+    getToolStatuses: vi.fn().mockResolvedValue([])
+  }
+  Object.defineProperty(window, 'api', { configurable: true, value: api })
+  Object.defineProperty(window.crypto, 'randomUUID', {
+    configurable: true,
+    value: () => 'media-job-id'
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  Reflect.deleteProperty(window, 'api')
+})
+
+describe('MediaViewerView', () => {
+  it('shows stream details and offers conversion for an unsupported codec', async () => {
     render(<MediaViewerView file={audioFile} />)
 
     const audio = screen.getByTestId('audio-player')
     expect(audio.getAttribute('src')).toBe(audioFile.mediaUrl)
+    await waitFor(() => expect(api.getMediaInfo).toHaveBeenCalledWith(audioFile.path))
 
     fireEvent.error(audio)
     expect(screen.getByRole('alert').textContent).toBe(
       'Bu format doğrudan oynatılamıyor, dönüştürme gerekir.'
     )
+    expect(screen.getByText('Süre: 1.00 sn')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Dönüştürerek aç' })).toBeTruthy()
+  })
+
+  it('loads the converted stream after the conversion action', async () => {
+    render(<MediaViewerView file={audioFile} />)
+    fireEvent.error(screen.getByTestId('audio-player'))
+    fireEvent.click(screen.getByRole('button', { name: 'Dönüştürerek aç' }))
+
+    await waitFor(() =>
+      expect(api.convertMedia).toHaveBeenCalledWith(audioFile.path, 'media-job-id')
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('audio-player').getAttribute('src')).toBe(
+        'app-file://converted-token/media'
+      )
+    )
+  })
+
+  it('offers conversion proactively when Chromium does not support the MIME type', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('')
+    const file: FileInfo = {
+      ...audioFile,
+      path: '/test/unsupported.avi',
+      name: 'unsupported.avi',
+      extension: 'avi',
+      mimeType: 'video/x-msvideo',
+      detectedFormat: 'avi',
+      mediaUrl: 'app-file://avi-token/media'
+    }
+
+    render(<MediaViewerView file={file} />)
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toBe(
+        'Bu format doğrudan oynatılamıyor, dönüştürme gerekir.'
+      )
+    })
+    expect(screen.getByRole('button', { name: 'Dönüştürerek aç' })).toBeTruthy()
   })
 })
