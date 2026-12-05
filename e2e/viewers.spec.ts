@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { _electron as electron, expect, test } from '@playwright/test'
 import type { ElectronApplication, Page } from '@playwright/test'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { DatabaseSync } from 'node:sqlite'
 import { strToU8, zipSync } from 'fflate'
 import { PNG } from 'pngjs'
 import * as XLSX from 'xlsx'
@@ -144,6 +145,50 @@ test.beforeAll(async () => {
     'unknown.bin',
     Buffer.from([0x00, 0xff, 0x80, 0x02, 0xfe, 0x00, 0x91, 0xc3])
   )
+  paths.stl = await writeFixture(
+    'triangle.stl',
+    `solid triangle
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloop
+endfacet
+endsolid triangle
+`
+  )
+  paths.obj = await writeFixture('triangle.obj', 'o Triangle\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n')
+  paths.sqlite = join(fixtureDirectory, 'sample.sqlite')
+  const testDatabase = new DatabaseSync(paths.sqlite)
+  testDatabase.exec(
+    "CREATE TABLE places (id INTEGER PRIMARY KEY, name TEXT); INSERT INTO places VALUES (1, 'E2E database row'), (2, 'Second place');"
+  )
+  testDatabase.close()
+  paths.geojson = await writeFixture(
+    'features.geojson',
+    JSON.stringify({
+      type: 'FeatureCollection',
+      features: [
+        {
+          type: 'Feature',
+          properties: { name: 'E2E GIS feature', category: 'test' },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [10, 10],
+                [20, 10],
+                [20, 20],
+                [10, 20],
+                [10, 10]
+              ]
+            ]
+          }
+        }
+      ]
+    })
+  )
   paths.cbz = await writeFixture(
     'comic.cbz',
     Buffer.from(zipSync({ 'pages/001.png': new Uint8Array(await readFile(paths.png)) }))
@@ -198,7 +243,12 @@ test.beforeAll(async () => {
     force: true
   })
   app = await electron.launch({
-    args: [join(root, 'out', 'main', 'index.js')],
+    args: [
+      '--use-gl=swiftshader',
+      '--enable-unsafe-swiftshader',
+      '--ignore-gpu-blocklist',
+      join(root, 'out', 'main', 'index.js')
+    ],
     env: { ...process.env, NODE_ENV: 'test' }
   })
   app.process().stdout?.on('data', (chunk: Buffer) => {
@@ -214,7 +264,14 @@ test.beforeAll(async () => {
       )
     }
   })
-  page = await app.firstWindow()
+  try {
+    page = await app.firstWindow()
+  } catch (error) {
+    throw new Error(
+      `Electron penceresi açılamadı: ${error instanceof Error ? error.message : String(error)}\n${electronOutput}`,
+      { cause: error }
+    )
+  }
   page.on('console', (message) => {
     if (message.type() === 'error') consoleErrors.push(message.text())
   })
@@ -471,6 +528,66 @@ test('EbookViewer opens an EPUB with its table of contents in a sandboxed frame'
   await expect(frame).toHaveAttribute('srcdoc', /E2E offline EPUB content/)
   await expect(page.getByLabel('İçindekiler')).toBeVisible()
   await capture('epub')
+})
+
+test('ModelViewer renders STL and OBJ meshes with software WebGL', async () => {
+  for (const [fixture, screenshot] of [
+    [fixtures.stl, 'model-stl'],
+    [fixtures.obj, 'model-obj']
+  ]) {
+    await dropFile(fixture, screenshot, 'ModelViewer')
+    await expect(page.locator('.model-viewer')).toBeVisible()
+    await expect(page.locator('.model-metrics')).toContainText('Üçgen:')
+    await expect(page.locator('.model-viewer [role="alert"]')).toHaveCount(0)
+    const canvas = page.getByLabel('3D model canvas')
+    await expect
+      .poll(() =>
+        canvas.evaluate((element: HTMLCanvasElement) => {
+          const gl =
+            element.getContext('webgl2') ??
+            element.getContext('webgl') ??
+            element.getContext('experimental-webgl')
+          if (!gl) return -1
+          const pixels = new Uint8Array(element.width * element.height * 4)
+          gl.readPixels(0, 0, element.width, element.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+          let visiblePixels = 0
+          for (let index = 0; index < pixels.length; index += 4) {
+            if (
+              pixels[index + 3] > 0 &&
+              pixels[index] + pixels[index + 1] + pixels[index + 2] > 25
+            ) {
+              visiblePixels += 1
+            }
+          }
+          return visiblePixels
+        })
+      )
+      .toBeGreaterThan(0)
+    await page.getByRole('button', { name: 'Tel kafes' }).click()
+    await page.getByRole('button', { name: 'Sığdır' }).click()
+    await capture(screenshot)
+  }
+})
+
+test('DatabaseViewer shows a read-only SQLite table and paged rows', async () => {
+  await dropFile(fixtures.sqlite, 'sqlite', 'DatabaseViewer')
+  await expect(page.getByRole('combobox', { name: 'Veritabanı tablosu' })).toHaveValue('places')
+  await expect(page.getByTestId('database-table')).toContainText('E2E database row')
+  await expect(page.getByText('Salt okunur')).toBeVisible()
+  await capture('sqlite')
+})
+
+test('GISViewer draws GeoJSON and displays selected feature attributes', async () => {
+  await dropFile(fixtures.geojson, 'geojson', 'GISViewer')
+  const map = page.getByTestId('gis-map')
+  await expect(map.locator('path')).toHaveCount(1)
+  await expect(map.locator('path').first()).toHaveAttribute('d', /M.*L.*Z/)
+  await expect(page.getByRole('heading', { name: 'E2E GIS feature' })).toBeVisible()
+  await expect(page.getByText('category', { exact: true })).toBeVisible()
+  await capture('geojson')
+  await page.getByRole('button', { name: 'Metin olarak aç' }).click()
+  await expect(page.getByText('Görüntüleyici: TextViewer', { exact: true })).toBeVisible()
+  await expect(page.locator('.view-lines')).toContainText('E2E GIS feature')
 })
 
 test('CBZ comics load image pages from the archive without extraction', async () => {

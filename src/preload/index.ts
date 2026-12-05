@@ -8,9 +8,13 @@ import type {
   EbookDocument,
   ComicBook,
   FileInfo,
+  DatabaseDocument,
+  DatabasePage,
+  GISDocument,
   ImageConversionResult,
   MediaProbeInfo,
   MetadataGroup,
+  ModelReadProgress,
   OfficePreview,
   OptionalComponentStatus,
   ToolStatusSummary
@@ -26,6 +30,25 @@ const api = {
     ipcRenderer.invoke('file:read', path, maxBytes),
   readTextFile: (path: string, maxBytes: number): Promise<string> =>
     ipcRenderer.invoke('file:readText', path, maxBytes),
+  readModelFile: (path: string, jobId: string): Promise<Uint8Array> =>
+    ipcRenderer.invoke('model:read', path, jobId),
+  readModelAsset: (path: string, assetName: string): Promise<Uint8Array> =>
+    ipcRenderer.invoke('model:readAsset', path, assetName),
+  onModelReadProgress: (callback: (progress: ModelReadProgress) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, progress: ModelReadProgress): void =>
+      callback(progress)
+    ipcRenderer.on('model:readProgress', listener)
+    return () => ipcRenderer.removeListener('model:readProgress', listener)
+  },
+  openDatabase: (path: string): Promise<DatabaseDocument> =>
+    ipcRenderer.invoke('database:open', path),
+  readDatabasePage: (
+    path: string,
+    tableName: string,
+    page: number,
+    search: string
+  ): Promise<DatabasePage> => ipcRenderer.invoke('database:page', path, tableName, page, search),
+  openGIS: (path: string): Promise<GISDocument> => ipcRenderer.invoke('gis:open', path),
   listArchive: (path: string): Promise<ArchiveListing> => ipcRenderer.invoke('archive:list', path),
   openEbook: (path: string): Promise<EbookDocument | ComicBook> =>
     ipcRenderer.invoke('ebook:open', path),

@@ -4,6 +4,7 @@ import { TextViewerView } from './TextViewer'
 
 const MAX_TEXT_BYTES = 5 * 1024 * 1024
 const EXTENSION_SCORE = 60
+const CONTENT_SCORE = 50
 
 const textExtensions = new Set([
   'txt',
@@ -61,7 +62,7 @@ export const TextViewer: Viewer = {
   canHandle(file) {
     if (file.detectionSource === 'magic' && !file.mimeType?.startsWith('text/')) return 0
     if (file.mimeType?.startsWith('image/')) return 0
-    if (file.detectionSource === 'content' && file.detectedFormat === 'text') return 85
+    if (file.detectionSource === 'content' && file.detectedFormat === 'text') return CONTENT_SCORE
     if (file.mimeType?.startsWith('text/') && file.detectionSource === 'magic') return 95
     return textExtensions.has(file.extension.toLowerCase()) ? EXTENSION_SCORE : 0
   },

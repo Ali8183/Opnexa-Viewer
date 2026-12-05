@@ -123,7 +123,9 @@ klasörüne indirilir ve `msiexec /a /qn TARGETDIR=...` ile aynı kullanıcı
 alanına çıkarılır. Sistem geneline kurulum yapılmaz. Sabit LibreOffice
 26.2.7 Windows x64 MSI'sı 373.121.024 bayt (yaklaşık 356 MiB), SHA-256
 `480fecf759fc6393bd614fbf43753eb95a8198fc1a065d41b727e3b664cd1e59` değerindedir.
-Resmi indirme uç noktası metalink aynalarına yönlendirebildiğinden yalnızca
+URL ve checksum, Document Foundation'ın resmi [Windows x64 MSI dizininden](https://download.documentfoundation.org/libreoffice/stable/26.2.7/win/x86_64/)
+ve bu MSI için sağladığı [mirrorlist metadata kaynağından](https://download.documentfoundation.org/libreoffice/stable/26.2.7/win/x86_64/LibreOffice_26.2.7_Win_x86-64.msi.mirrorlist)
+doğrulanmıştır. Resmi indirme uç noktası metalink aynalarına yönlendirebildiğinden yalnızca
 registry'de sabit listelenen resmi ayna alan adları kabul edilir.
 
 Kurulu LibreOffice Office dosyalarını ayrı geçici kullanıcı profiliyle,
@@ -146,6 +148,17 @@ sidecar'ların toplamı **1.358.868.954 bayt / 1.295,92 MiB**'dir; ImageMagick
 çıkarılırsa teorik toplam **1.096.061.496 bayt / 1.045,29 MiB** olur. Bu görev
 ImageMagick'i isteğe bağlı bileşene dönüştürmez.
 
+Gerçek Windows x64 unpacked çıktısındaki araç bazlı sidecar ölçümleri:
+
+| Araç        |            Bayt |        MiB |
+| ----------- | --------------: | ---------: |
+| FFmpeg      |      82.916.773 |      79,08 |
+| FFprobe     |     351.498.224 |     335,21 |
+| ExifTool    |      34.694.444 |      33,09 |
+| 7-Zip       |      12.303.518 |      11,73 |
+| ImageMagick |     262.807.458 |     250,63 |
+| **Toplam**  | **744.220.417** | **709,74** |
+
 Gerçek LibreOffice MSI indirme ve DOCX→PDF E2E denemesi başlatılmış, ancak
 resmi indirme bağlantısı TLS aktarımı sırasında `ECONNRESET` ile bağlantıyı
 kapatmıştır. Bu nedenle bu ortamda LibreOffice'in gerçek kurulumu ve dönüşümü
@@ -163,6 +176,22 @@ EbookViewer EPUB, MOBI, AZW3 ve FB2 metinlerini bölüm bölüm açar; CBZ/CBR
 sayfalarını mevcut arşiv altyapısından çıkarma yapmadan okur. EPUB içeriği
 izinli etiketlerle yeniden kurulur, sandbox'lı iframe içinde ve ağ erişimi
 kapalı olarak gösterilir.
+
+3D ModelViewer, Three.js'in resmi loader'larıyla glTF/GLB, OBJ/MTL, STL, PLY,
+FBX, Collada, 3MF ve 3DS dosyalarını açar. Model dosyalarının harici kaynakları
+yalnızca aynı klasörden, ana süreçte doğrulanan dosya izinleriyle okunur;
+yükleyiciler ağ URL'lerini reddeder. Büyük dosyalarda yükleme bilgisi gösterilir,
+WebGL kullanılamazsa Hex fallback sunulur.
+
+DatabaseViewer SQLite dosyalarını `node:sqlite` ile salt okunur, kullanıcı
+sorgusu çalıştırmadan açar; sonuçlar sayfa sayfa IPC üzerinden aktarılır.
+Parquet şeması ve ilk satırları saf JavaScript `hyparquet` ile okunur.
+GISViewer GeoJSON, TopoJSON, KML/KMZ, GPX ve Shapefile verisini vektör olarak
+yerel koordinat düzleminde çizer; çevrimiçi harita tile'ı veya ağ isteği
+kullanmaz. GIS girdilerinde boyut, özellik ve koordinat sayısı sınırları
+uygulanır; XML DTD ve harici entity'ler reddedilir. GeoJSON `FeatureCollection`
+içeren `.json` dosyası TextViewer'a geçiş seçeneği korunarak GISViewer'a
+yönlendirilir.
 
 ImageMagick'in bu portable build'inde AVIF, BMP varyantları, DNG, EXR, HEIC,
 HEIF, JPEG XL, PCX, PSD, TGA, TIFF, WebP ve XCF decoder'ları doğrulanmıştır.

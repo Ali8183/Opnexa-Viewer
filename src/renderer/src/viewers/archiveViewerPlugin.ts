@@ -3,13 +3,15 @@ import type { ArchiveListing, FileInfo, Viewer } from '../../../shared/types'
 import { ArchiveViewerView } from './ArchiveViewer'
 
 const archiveExtensions = new Set(['zip', 'tar', 'tgz', '7z', 'rar'])
-const ebookArchiveExtensions = new Set(['epub', 'cbz', 'cbr'])
+const specialArchiveExtensions = new Set(['epub', 'cbz', 'cbr', 'kmz', '3mf'])
 
 export const ArchiveViewer: Viewer = {
   id: 'archive',
   displayName: 'ArchiveViewer',
   canHandle(file) {
-    if (ebookArchiveExtensions.has(file.extension.toLowerCase())) return 0
+    if (specialArchiveExtensions.has(file.extension.toLowerCase()) || file.shapefileArchive) {
+      return 0
+    }
     if (
       file.mimeType === 'application/zip' ||
       file.mimeType === 'application/x-7z-compressed' ||

@@ -1,17 +1,9 @@
 import { useCallback, useRef, useState } from 'react'
-import type {
-  ArchiveListing,
-  ComicBook,
-  EbookDocument,
-  FileInfo,
-  MetadataGroup,
-  Viewer
-} from '../../shared/types'
+import type { FileInfo, MetadataGroup, Viewer, ViewerContent } from '../../shared/types'
 import { getViewer } from './viewers/registry'
 import { HexViewer } from './viewers/HexViewer'
+import { TextViewer } from './viewers/textViewerPlugin'
 import { ComponentManagerPanel } from './components/ComponentManagerPanel'
-
-type ViewerContent = Uint8Array | string | ArchiveListing | EbookDocument | ComicBook
 
 function formatFileSize(size: number): string {
   if (size < 1024) return `${size} B`
@@ -22,9 +14,12 @@ function formatFileSize(size: number): string {
 function App(): React.JSX.Element {
   const [fileInfo, setFileInfo] = useState<FileInfo | null>(null)
   const [content, setContent] = useState<ViewerContent | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [loadingProgress, setLoadingProgress] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [forceHex, setForceHex] = useState(false)
+  const [forceText, setForceText] = useState(false)
   const [metadataOpen, setMetadataOpen] = useState(false)
   const [metadataGroups, setMetadataGroups] = useState<MetadataGroup[]>([])
   const [metadataLoaded, setMetadataLoaded] = useState(false)
@@ -46,8 +41,13 @@ function App(): React.JSX.Element {
       if (!selectedFile) return
 
       const selectedViewer = getViewer(selectedFile)
-      const fileContent =
-        selectedViewer?.id === 'media'
+      setLoading(true)
+      setLoadingProgress(0)
+      setFileInfo(selectedFile)
+      setContent(null)
+      const fileContent = selectedViewer?.loadContent
+        ? await selectedViewer.loadContent(selectedFile, { onProgress: setLoadingProgress })
+        : selectedViewer?.id === 'media'
           ? new Uint8Array()
           : selectedViewer?.id === 'archive'
             ? await window.api.listArchive(selectedFile.path)
@@ -65,6 +65,7 @@ function App(): React.JSX.Element {
       setFileInfo(selectedFile)
       setContent(fileContent)
       setForceHex(false)
+      setForceText(false)
       setMetadataOpen(false)
       setMetadataGroups([])
       setMetadataLoaded(false)
@@ -77,6 +78,8 @@ function App(): React.JSX.Element {
       setError(
         cause instanceof Error ? cause.message : 'Dosya açılırken bilinmeyen bir hata oluştu.'
       )
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -103,9 +106,23 @@ function App(): React.JSX.Element {
       const bytes = await window.api.readFile(fileInfo.path, 64 * 1024)
       setContent(bytes)
       setForceHex(true)
+      setForceText(false)
       setError(null)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Dosya hex görünümünde açılamadı.')
+    }
+  }
+
+  const openAsText = async (): Promise<void> => {
+    if (!fileInfo) return
+    try {
+      const text = await window.api.readTextFile(fileInfo.path, TextViewer.maxBytes(fileInfo))
+      setContent(text)
+      setForceHex(false)
+      setForceText(true)
+      setError(null)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Dosya metin olarak açılamadı.')
     }
   }
 
@@ -151,7 +168,13 @@ function App(): React.JSX.Element {
     .filter((group) => group.items.length > 0)
 
   const viewer: Viewer | null =
-    fileInfo && content ? (forceHex ? HexViewer : getViewer(fileInfo)) : null
+    fileInfo && content
+      ? forceHex
+        ? HexViewer
+        : forceText
+          ? TextViewer
+          : getViewer(fileInfo)
+      : null
 
   return (
     <main
@@ -191,6 +214,13 @@ function App(): React.JSX.Element {
           {error}
         </p>
       )}
+      {loading && fileInfo && (
+        <p className="file-loading" role="status">
+          Dosya okunuyor… {loadingProgress > 0 ? `${loadingProgress}%` : ''}
+          {fileInfo.size > 100 * 1024 * 1024 && ' Büyük model, yükleme uzun sürebilir.'}
+          <progress max={100} value={loadingProgress > 0 ? loadingProgress : undefined} />
+        </p>
+      )}
       {viewer && fileInfo && (
         <header className="file-info-bar">
           <strong>{fileInfo.name}</strong>
@@ -217,6 +247,9 @@ function App(): React.JSX.Element {
               updateFileInfo,
               openAsHex: () => {
                 void openAsHex()
+              },
+              openAsText: () => {
+                void openAsText()
               }
             })}
           </div>

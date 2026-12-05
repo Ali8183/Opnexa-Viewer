@@ -8,6 +8,9 @@ import { createViewerRegistry, getViewer } from './registry'
 import { TextViewer } from './textViewerPlugin'
 import { PdfViewer } from './pdfViewerPlugin'
 import { OfficeViewer } from './officeViewerPlugin'
+import { GISViewer } from './gisViewerPlugin'
+import { DatabaseViewer } from './databaseViewerPlugin'
+import { ModelViewer } from './modelViewerPlugin'
 
 vi.mock('./monacoSetup', () => ({
   monaco: {
@@ -72,6 +75,61 @@ describe('viewer scoring and selection', () => {
     const file = makeFileInfo({ extension: '', mimeType: 'unknown', detectionSource: 'unknown' })
     expect(HexViewer.canHandle(file)).toBe(1)
     expect(getViewer(file)).toBe(HexViewer)
+  })
+
+  it('routes GeoJSON JSON to GIS while preserving the explicit text fallback', () => {
+    const file = makeFileInfo({
+      extension: 'json',
+      mimeType: 'application/json',
+      detectedFormat: 'json',
+      detectionSource: 'extension',
+      geoJsonFeatureCollection: true
+    })
+    expect(GISViewer.canHandle(file)).toBe(80)
+    expect(TextViewer.canHandle(file)).toBe(60)
+    expect(getViewer(file)).toBe(GISViewer)
+    expect(
+      GISViewer.render(
+        file,
+        {
+          kind: 'gis',
+          sourceFormat: 'GeoJSON',
+          features: [],
+          bounds: null,
+          crs: null,
+          truncated: false
+        },
+        { openAsText: vi.fn() }
+      )
+    ).not.toBeNull()
+  })
+
+  it('prefers specialized GeoJSON and model viewers over content-detected text', () => {
+    const geoJson = makeFileInfo({
+      extension: 'geojson',
+      detectedFormat: 'text',
+      detectionSource: 'content',
+      geoJsonFeatureCollection: true
+    })
+    const obj = makeFileInfo({
+      extension: 'obj',
+      detectedFormat: 'text',
+      detectionSource: 'content'
+    })
+
+    expect(TextViewer.canHandle(geoJson)).toBe(50)
+    expect(getViewer(geoJson)).toBe(GISViewer)
+    expect(TextViewer.canHandle(obj)).toBe(50)
+    expect(getViewer(obj)).toBe(ModelViewer)
+  })
+
+  it('selects the database plugin for SQLite and Parquet', () => {
+    expect(getViewer(makeFileInfo({ extension: 'sqlite', detectionSource: 'extension' }))).toBe(
+      DatabaseViewer
+    )
+    expect(getViewer(makeFileInfo({ extension: 'parquet', detectionSource: 'extension' }))).toBe(
+      DatabaseViewer
+    )
   })
 
   it('scores supported media and archive formats above HexViewer', () => {

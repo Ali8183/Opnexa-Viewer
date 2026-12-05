@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { Feature, Geometry } from 'geojson'
 
 export interface FileInfo {
   path: string
@@ -10,6 +11,8 @@ export interface FileInfo {
   detectionSource?: 'magic' | 'extension' | 'content' | 'unknown'
   mediaUrl?: string
   previewSource?: 'embedded' | 'imagemagick'
+  geoJsonFeatureCollection?: boolean
+  shapefileArchive?: boolean
 }
 
 export interface ArchiveEntry {
@@ -47,6 +50,50 @@ export interface ComicBook {
   kind: 'comic'
   pages: ComicPage[]
   truncated: boolean
+}
+
+export interface DatabaseColumn {
+  name: string
+  type: string
+}
+
+export type DatabaseCell = string | number | boolean | null
+export type DatabaseRow = Record<string, DatabaseCell>
+
+export interface DatabaseTable {
+  name: string
+  columns: DatabaseColumn[]
+  rowCount: number
+}
+
+export interface DatabaseDocument {
+  kind: 'database'
+  format: 'sqlite' | 'parquet'
+  tables: DatabaseTable[]
+  selectedTable: string
+  previewRows: DatabaseRow[]
+  totalRows: number
+}
+
+export interface DatabasePage {
+  rows: DatabaseRow[]
+  page: number
+  pageSize: number
+  totalRows: number
+}
+
+export interface GISDocument {
+  kind: 'gis'
+  sourceFormat: string
+  features: Feature<Geometry | null>[]
+  bounds: [number, number, number, number] | null
+  crs: string | null
+  truncated: boolean
+}
+
+export interface ModelReadProgress {
+  jobId: string
+  percent: number
 }
 
 export type SpreadsheetCell = string | number | boolean | null
@@ -141,11 +188,17 @@ export interface ToolStatusSummary {
   error?: string
 }
 
-export type ViewerContent = Uint8Array | string | ArchiveListing | EbookDocument | ComicBook
+export type ViewerContent =
+  Uint8Array | string | ArchiveListing | EbookDocument | ComicBook | DatabaseDocument | GISDocument
 
 export interface ViewerRenderContext {
   updateFileInfo?(changes: Partial<FileInfo>): void
   openAsHex?(): void
+  openAsText?(): void
+}
+
+export interface ViewerLoadContext {
+  onProgress?(percent: number): void
 }
 
 export interface Viewer {
@@ -154,4 +207,5 @@ export interface Viewer {
   canHandle(file: FileInfo): number
   maxBytes(file: FileInfo): number
   render(file: FileInfo, content: ViewerContent, context?: ViewerRenderContext): ReactNode
+  loadContent?(file: FileInfo, context?: ViewerLoadContext): Promise<ViewerContent>
 }

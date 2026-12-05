@@ -7,9 +7,13 @@ import type {
   EbookDocument,
   ComicBook,
   FileInfo,
+  DatabaseDocument,
+  DatabasePage,
+  GISDocument,
   ImageConversionResult,
   MediaProbeInfo,
   MetadataGroup,
+  ModelReadProgress,
   OfficePreview,
   OptionalComponentStatus,
   ToolStatusSummary
@@ -24,6 +28,17 @@ declare global {
       getPathForFile(file: File): Promise<string>
       readFile(path: string, maxBytes: number): Promise<Uint8Array>
       readTextFile(path: string, maxBytes: number): Promise<string>
+      readModelFile(path: string, jobId: string): Promise<Uint8Array>
+      readModelAsset(path: string, assetName: string): Promise<Uint8Array>
+      onModelReadProgress(callback: (progress: ModelReadProgress) => void): () => void
+      openDatabase(path: string): Promise<DatabaseDocument>
+      readDatabasePage(
+        path: string,
+        tableName: string,
+        page: number,
+        search: string
+      ): Promise<DatabasePage>
+      openGIS(path: string): Promise<GISDocument>
       listArchive(path: string): Promise<ArchiveListing>
       openEbook(path: string): Promise<EbookDocument | ComicBook>
       openOffice(path: string, jobId: string): Promise<OfficePreview>

@@ -89,6 +89,63 @@ export function listZipEntries(
   })
 }
 
+export async function readZipEntry(
+  path: string,
+  name: string,
+  maxBytes: number
+): Promise<Uint8Array> {
+  if (!name || name.length > 1024 || name.includes('\0')) {
+    throw new TypeError('ZIP girdisinin adı geçersiz.')
+  }
+  const listing = await listZipEntries(path)
+  const entry = listing.entries.find(
+    (candidate) => candidate.name === name && !candidate.isDirectory
+  )
+  if (!entry) throw new Error('İstenen ZIP girdisi bulunamadı.')
+  if (entry.size > maxBytes) throw new RangeError('ZIP girdisi okuma sınırını aşıyor.')
+
+  return new Promise((resolve, reject) => {
+    yauzl.open(path, { lazyEntries: true, autoClose: true }, (error, zipFile) => {
+      if (error || !zipFile) {
+        reject(error ?? new Error('ZIP arşivi açılamadı.'))
+        return
+      }
+      let found = false
+      zipFile.on('error', reject)
+      zipFile.on('entry', (zipEntry) => {
+        if (zipEntry.fileName !== name) {
+          zipFile.readEntry()
+          return
+        }
+        found = true
+        zipFile.openReadStream(zipEntry, (streamError, stream) => {
+          if (streamError || !stream) {
+            reject(streamError ?? new Error('ZIP girdisi okunamadı.'))
+            zipFile.close()
+            return
+          }
+          const chunks: Buffer[] = []
+          let length = 0
+          stream.on('data', (chunk: Buffer) => {
+            length += chunk.length
+            if (length > maxBytes) {
+              stream.destroy(new RangeError('ZIP girdisi okuma sınırını aşıyor.'))
+              return
+            }
+            chunks.push(chunk)
+          })
+          stream.on('error', reject)
+          stream.on('end', () => resolve(new Uint8Array(Buffer.concat(chunks))))
+        })
+      })
+      zipFile.on('end', () => {
+        if (!found) reject(new Error('İstenen ZIP girdisi bulunamadı.'))
+      })
+      zipFile.readEntry()
+    })
+  })
+}
+
 export function listTarEntries(
   path: string,
   compressed: boolean,

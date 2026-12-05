@@ -8,6 +8,9 @@ import { ArchiveViewer } from './archiveViewerPlugin'
 import { FontViewer } from './fontViewerPlugin'
 import { EbookViewer } from './ebookViewerPlugin'
 import { OfficeViewer } from './officeViewerPlugin'
+import { ModelViewer } from './modelViewerPlugin'
+import { DatabaseViewer } from './databaseViewerPlugin'
+import { GISViewer } from './gisViewerPlugin'
 
 export interface ViewerRegistry {
   registerViewer(viewer: Viewer): void
@@ -46,11 +49,14 @@ export const registerViewer = defaultRegistry.registerViewer
 export const getViewer = defaultRegistry.getViewer
 
 registerViewer(ImageViewer)
+registerViewer(GISViewer)
+registerViewer(DatabaseViewer)
 registerViewer(TextViewer)
 registerViewer(PdfViewer)
 registerViewer(MediaViewer)
 registerViewer(FontViewer)
 registerViewer(EbookViewer)
 registerViewer(OfficeViewer)
+registerViewer(ModelViewer)
 registerViewer(ArchiveViewer)
 registerViewer(HexViewer)

@@ -63,6 +63,14 @@
   744.220.417 bayt / 709,74 MiB ve toplam unpacked uygulamanın
   1.358.868.954 bayt / 1.295,92 MiB olarak ölçülmesi; ImageMagick'i opsiyonel
   yapmanın teorik tasarrufunun raporlanması.
+- Three.js loader'larıyla 3D ModelViewer; aynı klasörle sınırlı model kaynakları,
+  Orbit kontrolleri ve model ölçümleri.
+- SQLite salt-okunur ve Parquet önizlemeli DatabaseViewer; sayfalı satır
+  görünümü ve arama.
+- GeoJSON, TopoJSON, KML/KMZ, GPX ve Shapefile için çevrimdışı GISViewer;
+  koordinat düzleminde çizim ve özellik tablosu.
+- `shpjs` Node/Electron başlangıç hatasının dinamik ESM yüklemesiyle giderilmesi;
+  ModelViewer ve GISViewer Electron E2E doğrulaması.
 
 ## Sırada
 
