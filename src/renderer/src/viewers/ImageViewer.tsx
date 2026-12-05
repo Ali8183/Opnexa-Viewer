@@ -29,10 +29,11 @@ export function ImageViewerView({
     const horizontalScale = (viewport.current.clientWidth - 32) / dimensions.width
     const verticalScale = (viewport.current.clientHeight - 32) / dimensions.height
     setScale(Math.min(horizontalScale, verticalScale, 10))
+    viewport.current.scrollLeft = 0
+    viewport.current.scrollTop = 0
   }
 
   const handleWheel = (event: WheelEvent<HTMLDivElement>): void => {
-    event.preventDefault()
     setScale((current) => Math.min(10, Math.max(0.1, current * (event.deltaY < 0 ? 1.1 : 0.9))))
   }
 

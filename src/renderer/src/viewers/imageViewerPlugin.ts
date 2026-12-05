@@ -17,7 +17,7 @@ export const ImageViewer: Viewer = {
   },
   maxBytes: (file) => file.size,
   render(file: FileInfo, content) {
-    if (typeof content === 'string') return null
+    if (!(content instanceof Uint8Array)) return null
     return createElement(ImageViewerView, { file, content })
   }
 }

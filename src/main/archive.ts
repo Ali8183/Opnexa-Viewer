@@ -1,0 +1,194 @@
+import { createReadStream } from 'node:fs'
+import { createGunzip } from 'node:zlib'
+import { spawn } from 'node:child_process'
+import { path7za } from '7zip-bin'
+import tar from 'tar-stream'
+import yauzl from 'yauzl'
+import type { ArchiveEntry, ArchiveListing } from '../shared/types'
+
+export const MAX_ARCHIVE_ENTRIES = 10_000
+
+function isDirectoryName(name: string): boolean {
+  return name.endsWith('/') || name.endsWith('\\')
+}
+
+export function listZipEntries(
+  path: string,
+  maxEntries = MAX_ARCHIVE_ENTRIES
+): Promise<ArchiveListing> {
+  return new Promise((resolve, reject) => {
+    yauzl.open(path, { lazyEntries: true, autoClose: true }, (error, zipFile) => {
+      if (error || !zipFile) {
+        reject(error ?? new Error('ZIP arşivi açılamadı.'))
+        return
+      }
+
+      const entries: ArchiveEntry[] = []
+      let completed = false
+      const finish = (listing: ArchiveListing): void => {
+        if (completed) return
+        completed = true
+        resolve(listing)
+      }
+
+      zipFile.on('error', reject)
+      zipFile.on('end', () => finish({ entries, truncated: false }))
+      zipFile.on('entry', (entry) => {
+        if (entries.length >= maxEntries) {
+          zipFile.close()
+          finish({ entries, truncated: true })
+          return
+        }
+
+        entries.push({
+          name: entry.fileName,
+          size: entry.uncompressedSize,
+          modifiedAt: entry.getLastModDate().toISOString(),
+          isDirectory: isDirectoryName(entry.fileName)
+        })
+        zipFile.readEntry()
+      })
+      zipFile.readEntry()
+    })
+  })
+}
+
+export function listTarEntries(
+  path: string,
+  compressed: boolean,
+  maxEntries = MAX_ARCHIVE_ENTRIES
+): Promise<ArchiveListing> {
+  return new Promise((resolve, reject) => {
+    const extractor = tar.extract()
+    const input = createReadStream(path)
+    const stream = compressed ? input.pipe(createGunzip()) : input
+    const entries: ArchiveEntry[] = []
+    let completed = false
+    let truncated = false
+
+    const finish = (error?: Error): void => {
+      if (completed) return
+      completed = true
+      if (error) reject(error)
+      else resolve({ entries, truncated })
+    }
+
+    input.on('error', (error) => finish(error))
+    if (compressed) stream.on('error', (error) => finish(error))
+    extractor.on('error', (error) => finish(error))
+    extractor.on('finish', () => finish())
+    extractor.on('entry', (header, entryStream, next) => {
+      if (entries.length >= maxEntries) {
+        truncated = true
+        input.destroy()
+        if (compressed) stream.destroy()
+        extractor.destroy()
+        finish()
+        return
+      }
+
+      entries.push({
+        name: header.name,
+        size: header.size ?? 0,
+        modifiedAt: header.mtime?.toISOString() ?? null,
+        isDirectory: header.type === 'directory'
+      })
+      entryStream.resume()
+      entryStream.on('end', next)
+    })
+
+    stream.pipe(extractor)
+  })
+}
+
+export function listSevenZipEntries(
+  path: string,
+  maxEntries = MAX_ARCHIVE_ENTRIES
+): Promise<ArchiveListing> {
+  return new Promise((resolve, reject) => {
+    const process = spawn(path7za, ['l', '-slt', '-ba', '-sccUTF-8', '--', path], {
+      windowsHide: true
+    })
+    const entries: ArchiveEntry[] = []
+    let outputBuffer = ''
+    let current: Record<string, string> = {}
+    let truncated = false
+    let stderr = ''
+
+    const flushEntry = (): void => {
+      if (!current.Path || current.Path === path) {
+        current = {}
+        return
+      }
+      if (entries.length >= maxEntries) {
+        truncated = true
+        process.kill()
+        return
+      }
+      entries.push({
+        name: current.Path,
+        size: Number.parseInt(current.Size ?? '0', 10) || 0,
+        modifiedAt: current['Modified'] ? new Date(current['Modified']).toISOString() : null,
+        isDirectory: current.Folder === '+'
+      })
+      current = {}
+    }
+
+    const consumeLine = (line: string): void => {
+      if (line.length === 0) {
+        flushEntry()
+        return
+      }
+      const separator = line.indexOf(' = ')
+      if (separator > 0) current[line.slice(0, separator)] = line.slice(separator + 3)
+    }
+
+    process.stdout.setEncoding('utf8')
+    process.stdout.on('data', (chunk: string) => {
+      outputBuffer += chunk
+      const lines = outputBuffer.split(/\r?\n/)
+      outputBuffer = lines.pop() ?? ''
+      for (const line of lines) consumeLine(line)
+    })
+    process.stderr.setEncoding('utf8')
+    process.stderr.on('data', (chunk: string) => {
+      stderr += chunk
+      if (stderr.length > 4096) stderr = stderr.slice(-4096)
+    })
+    process.on('error', reject)
+    process.on('close', (code) => {
+      if (outputBuffer) consumeLine(outputBuffer)
+      flushEntry()
+      if (code !== 0 && !truncated) {
+        reject(new Error(stderr.trim() || `Arşiv listeleme işlemi ${code} koduyla başarısız oldu.`))
+        return
+      }
+      resolve({ entries, truncated })
+    })
+  })
+}
+
+export async function listArchiveEntries(
+  path: string,
+  extension: string,
+  maxEntries = MAX_ARCHIVE_ENTRIES
+): Promise<ArchiveListing> {
+  if (!Number.isInteger(maxEntries) || maxEntries < 1 || maxEntries > MAX_ARCHIVE_ENTRIES) {
+    throw new RangeError(`Arşiv girdisi sınırı 1-${MAX_ARCHIVE_ENTRIES} arasında olmalıdır.`)
+  }
+
+  const normalizedExtension = extension.toLowerCase()
+  if (normalizedExtension === 'zip') return listZipEntries(path, maxEntries)
+  if (normalizedExtension === 'tar') return listTarEntries(path, false, maxEntries)
+  if (
+    normalizedExtension === 'gz' ||
+    normalizedExtension === 'tgz' ||
+    normalizedExtension === 'tar.gz'
+  ) {
+    return listTarEntries(path, true, maxEntries)
+  }
+  if (normalizedExtension === '7z' || normalizedExtension === 'rar') {
+    return listSevenZipEntries(path, maxEntries)
+  }
+  throw new Error(`Desteklenmeyen arşiv uzantısı: ${extension}`)
+}

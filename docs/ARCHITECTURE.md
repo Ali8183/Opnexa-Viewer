@@ -47,6 +47,22 @@ worker'lardan kullanır; ağ/CDN gerektirmez. Dosya okuma ve karakter kodlaması
 tespiti ana süreçtedir, içerik renderer'a preload IPC üzerinden aktarılır.
 ImageViewer görselleri güvenli `img` kaynağı olarak gösterir.
 
+PDF.js worker'ı da Vite ile yerel asset olarak paketlenir. PDF sayfaları yalnızca
+seçili sayfa istendiğinde çizilir. Arşiv listelemede ZIP merkezi dizinini dosya
+çıkarmadan okumak için `yauzl`, TAR/TAR.GZ akışlarını çıkarmadan taramak için
+`tar-stream` kullanılır. RAR ve 7z listeleri `7zip-bin` içindeki 7-Zip'in liste
+komutuyla alınır; bu yaklaşım sıkıştırılmış girdileri belleğe açmaz ve nadir
+formatlar için yeni parser yazmayı önler. Liste en fazla 10.000 girdide kesilir.
+
+Ses/video dosyaları renderer'a kopyalanmaz. Ana süreç kullanıcı tarafından
+seçilmiş dosyalar için rastgele token üretir ve `app-file://<token>/media`
+üzerinden byte-range destekli akış sunar. Protokol URL'si dosya yolu içermez ve
+yalnızca seçilmiş dosyalara karşılık gelen token'ları kabul eder; yeni dosya
+erişim IPC'leri seçilen dosya izin listesini ve boyut sınırlarını doğrular.
+Playwright Electron E2E testleri geçici test dosyaları oluşturur, dialog yerine
+dosya-bazlı drag/drop olayları kullanır ve ekran görüntülerini
+`e2e-screenshots/` altında saklar.
+
 ## Kararlar
 
 - Sıfırdan parser yazmak yerine hazır kütüphaneler ve araçlar kullanılır.

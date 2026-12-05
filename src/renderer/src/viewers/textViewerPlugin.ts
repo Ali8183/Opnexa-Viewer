@@ -1,5 +1,5 @@
 import { createElement } from 'react'
-import type { FileInfo, Viewer } from '../../../shared/types'
+import type { FileInfo, Viewer, ViewerContent } from '../../../shared/types'
 import { TextViewerView } from './TextViewer'
 
 const MAX_TEXT_BYTES = 5 * 1024 * 1024
@@ -49,7 +49,8 @@ const textExtensions = new Set([
   'dart'
 ])
 
-function renderTextViewer(file: FileInfo, content: Uint8Array | string): React.ReactNode {
+function renderTextViewer(file: FileInfo, content: ViewerContent): React.ReactNode {
+  if (!(content instanceof Uint8Array) && typeof content !== 'string') return null
   const text = typeof content === 'string' ? content : new TextDecoder('utf-8').decode(content)
   return createElement(TextViewerView, { file, text })
 }

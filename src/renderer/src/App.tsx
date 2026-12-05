@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react'
-import type { FileInfo, Viewer } from '../../shared/types'
+import type { ArchiveListing, FileInfo, Viewer } from '../../shared/types'
 import { getViewer } from './viewers/registry'
 import { HexViewer } from './viewers/HexViewer'
 
-type ViewerContent = Uint8Array | string
+type ViewerContent = Uint8Array | string | ArchiveListing
 
 function formatFileSize(size: number): string {
   if (size < 1024) return `${size} B`
@@ -28,12 +28,19 @@ function App(): React.JSX.Element {
 
       const selectedViewer = getViewer(selectedFile)
       const fileContent =
-        selectedViewer?.id === 'text'
-          ? await window.api.readTextFile(selectedFile.path, selectedViewer.maxBytes(selectedFile))
-          : await window.api.readFile(
-              selectedFile.path,
-              selectedViewer?.maxBytes(selectedFile) ?? 64 * 1024
-            )
+        selectedViewer?.id === 'media'
+          ? new Uint8Array()
+          : selectedViewer?.id === 'archive'
+            ? await window.api.listArchive(selectedFile.path)
+            : selectedViewer?.id === 'text'
+              ? await window.api.readTextFile(
+                  selectedFile.path,
+                  selectedViewer.maxBytes(selectedFile)
+                )
+              : await window.api.readFile(
+                  selectedFile.path,
+                  selectedViewer?.maxBytes(selectedFile) ?? 64 * 1024
+                )
       setFileInfo(selectedFile)
       setContent(fileContent)
       setForceHex(false)
@@ -56,9 +63,21 @@ function App(): React.JSX.Element {
     if (!droppedFile) return
 
     void displayFile(async () => {
-      const path = window.api.getPathForFile(droppedFile)
+      const path = await window.api.getPathForFile(droppedFile)
       return window.api.getFileInfo(path)
     })
+  }
+
+  const openAsHex = async (): Promise<void> => {
+    if (!fileInfo) return
+    try {
+      const bytes = await window.api.readFile(fileInfo.path, 64 * 1024)
+      setContent(bytes)
+      setForceHex(true)
+      setError(null)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Dosya hex görünümünde açılamadı.')
+    }
   }
 
   const viewer: Viewer | null =
@@ -102,7 +121,7 @@ function App(): React.JSX.Element {
           <span>MIME: {fileInfo.mimeType ?? 'unknown'}</span>
           <span>Görüntüleyici: {viewer.displayName}</span>
           {viewer.id !== 'hex' && (
-            <button type="button" onClick={() => setForceHex(true)}>
+            <button type="button" onClick={() => void openAsHex()}>
               Hex olarak aç
             </button>
           )}

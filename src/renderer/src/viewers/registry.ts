@@ -2,6 +2,9 @@ import type { FileInfo, Viewer } from '../../../shared/types'
 import { HexViewer } from './HexViewer'
 import { ImageViewer } from './imageViewerPlugin'
 import { TextViewer } from './textViewerPlugin'
+import { PdfViewer } from './pdfViewerPlugin'
+import { MediaViewer } from './mediaViewerPlugin'
+import { ArchiveViewer } from './archiveViewerPlugin'
 
 export interface ViewerRegistry {
   registerViewer(viewer: Viewer): void
@@ -41,4 +44,7 @@ export const getViewer = defaultRegistry.getViewer
 
 registerViewer(ImageViewer)
 registerViewer(TextViewer)
+registerViewer(PdfViewer)
+registerViewer(MediaViewer)
+registerViewer(ArchiveViewer)
 registerViewer(HexViewer)

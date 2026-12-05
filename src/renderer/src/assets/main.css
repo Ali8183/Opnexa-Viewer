@@ -190,6 +190,66 @@ button:hover {
   user-select: none;
 }
 
+.pdf-viewer {
+  padding-top: 12px;
+}
+
+.pdf-toolbar {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  background: var(--color-background);
+}
+
+.pdf-page {
+  display: flex;
+  justify-content: center;
+  min-height: 60vh;
+  overflow: auto;
+  padding: 12px;
+}
+
+.pdf-page canvas {
+  max-width: 100%;
+  height: auto;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 35%);
+}
+
+.pdf-error,
+.media-error {
+  margin: 24px;
+  color: #ff8c8c;
+}
+
+.archive-viewer ul {
+  border: 1px solid var(--ev-c-gray-2);
+  border-radius: 6px;
+}
+
+.archive-viewer li {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) 120px minmax(160px, auto);
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ev-c-gray-3);
+}
+
+.archive-viewer li:last-child {
+  border-bottom: 0;
+}
+
+.media-viewer audio,
+.media-viewer video {
+  width: min(100%, 900px);
+  max-height: calc(100vh - 200px);
+  margin: 16px auto;
+}
+
 .drop-overlay {
   position: fixed;
   z-index: 10;

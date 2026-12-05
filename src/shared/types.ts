@@ -8,12 +8,27 @@ export interface FileInfo {
   mimeType?: string
   detectedFormat?: string
   detectionSource?: 'magic' | 'extension' | 'content' | 'unknown'
+  mediaUrl?: string
 }
+
+export interface ArchiveEntry {
+  name: string
+  size: number
+  modifiedAt: string | null
+  isDirectory: boolean
+}
+
+export interface ArchiveListing {
+  entries: ArchiveEntry[]
+  truncated: boolean
+}
+
+export type ViewerContent = Uint8Array | string | ArchiveListing
 
 export interface Viewer {
   id: string
   displayName: string
   canHandle(file: FileInfo): number
   maxBytes(file: FileInfo): number
-  render(file: FileInfo, content: Uint8Array | string): ReactNode
+  render(file: FileInfo, content: ViewerContent): ReactNode
 }

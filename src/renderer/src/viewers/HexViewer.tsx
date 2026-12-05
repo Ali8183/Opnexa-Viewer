@@ -1,8 +1,8 @@
-import type { FileInfo, Viewer } from '../../../shared/types'
+import type { FileInfo, Viewer, ViewerContent } from '../../../shared/types'
 import { formatHexRows } from '../../../shared/hex'
 
-function renderHexViewer(_file: FileInfo, content: Uint8Array | string): React.JSX.Element {
-  if (typeof content === 'string') {
+function renderHexViewer(_file: FileInfo, content: ViewerContent): React.JSX.Element {
+  if (!(content instanceof Uint8Array)) {
     return <p role="alert">İçerik hex görünümü için uygun değil.</p>
   }
   const rows = formatHexRows(content)

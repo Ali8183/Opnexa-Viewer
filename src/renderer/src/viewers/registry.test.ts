@@ -2,8 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import type { FileInfo, Viewer } from '../../../shared/types'
 import { HexViewer } from './HexViewer'
 import { ImageViewer } from './imageViewerPlugin'
+import { MediaViewer } from './mediaViewerPlugin'
+import { ArchiveViewer } from './archiveViewerPlugin'
 import { createViewerRegistry, getViewer } from './registry'
 import { TextViewer } from './textViewerPlugin'
+import { PdfViewer } from './pdfViewerPlugin'
 
 vi.mock('./monacoSetup', () => ({
   monaco: {
@@ -68,6 +71,24 @@ describe('viewer scoring and selection', () => {
     const file = makeFileInfo({ extension: '', mimeType: 'unknown', detectionSource: 'unknown' })
     expect(HexViewer.canHandle(file)).toBe(1)
     expect(getViewer(file)).toBe(HexViewer)
+  })
+
+  it('scores supported media and archive formats above HexViewer', () => {
+    const audio = makeFileInfo({
+      extension: 'mp3',
+      mimeType: 'audio/mpeg',
+      detectionSource: 'magic'
+    })
+    const archive = makeFileInfo({
+      extension: 'zip',
+      mimeType: 'application/zip',
+      detectionSource: 'magic'
+    })
+    expect(MediaViewer.canHandle(audio)).toBeGreaterThanOrEqual(90)
+    expect(ArchiveViewer.canHandle(archive)).toBeGreaterThanOrEqual(90)
+    expect(getViewer(audio)).toBe(MediaViewer)
+    expect(getViewer(archive)).toBe(ArchiveViewer)
+    expect(getViewer(makeFileInfo({ extension: 'pdf', detectedFormat: 'pdf' }))).toBe(PdfViewer)
   })
 
   it('allows a new plugin to be registered without changing core selection code', () => {
