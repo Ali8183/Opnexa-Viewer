@@ -30,16 +30,35 @@ import { openOfficeFile } from './office/service'
 import { readModelAsset, readModelFile } from './modelFiles'
 import { inspectGISFile, openGISFile } from './gis'
 import { openParquetDatabase, openSqliteDatabase, readSqliteDatabasePage } from './database'
+import { parseExecutableFile } from './executable'
+import { openDiskImageFile } from './diskImage'
+import {
+  analyzeFileEntropy,
+  computeFileHashes,
+  extractFileStrings,
+  getFileAnalysisInfo,
+  readFileChunk,
+  searchFileBytes
+} from './analysis'
 import type {
   ComponentDownloadProgress,
   ConversionProgress,
+  DiskImageDocument,
+  EntropyAnalysisResult,
+  ExecutableDocument,
+  FileAnalysisMeta,
+  FileChunkResult,
+  FileHashesResult,
   FileInfo,
+  FileSearchResult,
   DatabaseDocument,
   DatabasePage,
   GISDocument,
+  HashProgress,
   ModelReadProgress,
   OptionalComponentStatus,
   OfficePreview,
+  StringsExtractionResult,
   ToolStatusSummary
 } from '../shared/types'
 import type { ComponentId } from './components/registry'
@@ -65,6 +84,10 @@ const activeConversions = new Map<
   { controller: AbortController; sender: WebContents; finished: Promise<void>; finish: () => void }
 >()
 const activeComponentDownloads = new Map<
+  string,
+  { controller: AbortController; sender: WebContents; finished: Promise<void>; finish: () => void }
+>()
+const activeHashJobs = new Map<
   string,
   { controller: AbortController; sender: WebContents; finished: Promise<void>; finish: () => void }
 >()
@@ -480,6 +503,118 @@ app
       return openGISFile(authorizedPath)
     })
 
+    ipcMain.handle('executable:open', async (event, path: unknown): Promise<ExecutableDocument> => {
+      requireApplicationWindow(event.sender)
+      const authorizedPath = requireAuthorizedPath(path)
+      return parseExecutableFile(authorizedPath)
+    })
+
+    ipcMain.handle('diskImage:open', async (event, path: unknown): Promise<DiskImageDocument> => {
+      requireApplicationWindow(event.sender)
+      const authorizedPath = requireAuthorizedPath(path)
+      return openDiskImageFile(authorizedPath, requireToolPath('7z', getToolRuntime()))
+    })
+
+    ipcMain.handle(
+      'analysis:readChunk',
+      async (event, path: unknown, offset: unknown, length: unknown): Promise<FileChunkResult> => {
+        requireApplicationWindow(event.sender)
+        const authorizedPath = requireAuthorizedPath(path)
+        if (typeof offset !== 'number' || typeof length !== 'number') {
+          throw new TypeError('Geçersiz okuma parametreleri.')
+        }
+        return readFileChunk(authorizedPath, offset, length)
+      }
+    )
+
+    ipcMain.handle(
+      'analysis:search',
+      async (
+        event,
+        path: unknown,
+        query: unknown,
+        mode: unknown,
+        startOffset: unknown
+      ): Promise<FileSearchResult> => {
+        requireApplicationWindow(event.sender)
+        const authorizedPath = requireAuthorizedPath(path)
+        if (
+          typeof query !== 'string' ||
+          (mode !== 'hex' && mode !== 'text') ||
+          typeof startOffset !== 'number'
+        ) {
+          throw new TypeError('Arama parametreleri geçersiz.')
+        }
+        return searchFileBytes(authorizedPath, query, mode, startOffset)
+      }
+    )
+
+    ipcMain.handle(
+      'analysis:strings',
+      async (event, path: unknown, minLength: unknown): Promise<StringsExtractionResult> => {
+        requireApplicationWindow(event.sender)
+        const authorizedPath = requireAuthorizedPath(path)
+        const normalizedMin = minLength === undefined ? 5 : minLength
+        if (typeof normalizedMin !== 'number') {
+          throw new TypeError('En az metin uzunluğu geçersiz.')
+        }
+        return extractFileStrings(authorizedPath, { minLength: normalizedMin })
+      }
+    )
+
+    ipcMain.handle(
+      'analysis:entropy',
+      async (event, path: unknown): Promise<EntropyAnalysisResult> => {
+        requireApplicationWindow(event.sender)
+        const authorizedPath = requireAuthorizedPath(path)
+        return analyzeFileEntropy(authorizedPath)
+      }
+    )
+
+    ipcMain.handle('analysis:info', async (event, path: unknown): Promise<FileAnalysisMeta> => {
+      requireApplicationWindow(event.sender)
+      const authorizedPath = requireAuthorizedPath(path)
+      return getFileAnalysisInfo(authorizedPath)
+    })
+
+    ipcMain.handle(
+      'analysis:hashes',
+      async (event, path: unknown, rawJobId: unknown): Promise<FileHashesResult> => {
+        requireApplicationWindow(event.sender)
+        const authorizedPath = requireAuthorizedPath(path)
+        const jobId = validateJobId(rawJobId)
+        if (activeHashJobs.has(jobId)) {
+          throw new Error('Bu hash işlem kimliği zaten kullanımda.')
+        }
+        let finish = (): void => undefined
+        const finished = new Promise<void>((resolveFinished) => {
+          finish = resolveFinished
+        })
+        const job = { controller: new AbortController(), sender: event.sender, finished, finish }
+        activeHashJobs.set(jobId, job)
+        try {
+          return await computeFileHashes(
+            authorizedPath,
+            (percent) => {
+              if (event.sender.isDestroyed()) return
+              const update: HashProgress = { jobId, percent }
+              event.sender.send('analysis:hashProgress', update)
+            },
+            job.controller.signal
+          )
+        } finally {
+          activeHashJobs.delete(jobId)
+          job.finish()
+        }
+      }
+    )
+
+    ipcMain.handle('analysis:cancelHash', async (event, rawJobId: unknown) => {
+      const jobId = validateJobId(rawJobId)
+      const job = activeHashJobs.get(jobId)
+      if (job && job.sender.id === event.sender.id) job.controller.abort()
+    })
+
     ipcMain.handle('archive:list', async (_event, path: unknown) => {
       const authorizedPath = requireAuthorizedPath(path)
       const fileInfo = await stat(authorizedPath)
@@ -754,7 +889,11 @@ app.on('before-quit', (event) => {
   event.preventDefault()
   if (cacheShutdownStarted) return
   cacheShutdownStarted = true
-  const jobs = [...activeConversions.values(), ...activeComponentDownloads.values()]
+  const jobs = [
+    ...activeConversions.values(),
+    ...activeComponentDownloads.values(),
+    ...activeHashJobs.values()
+  ]
   for (const job of jobs) job.controller.abort()
   void Promise.all(jobs.map((job) => job.finished))
     .then(() => conversionCache?.clear())

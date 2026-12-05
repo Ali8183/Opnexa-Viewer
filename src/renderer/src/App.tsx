@@ -232,7 +232,7 @@ function App(): React.JSX.Element {
           <span>Görüntüleyici: {viewer.displayName}</span>
           {viewer.id !== 'hex' && (
             <button type="button" onClick={() => void openAsHex()}>
-              Hex olarak aç
+              Analiz (Hex olarak aç)
             </button>
           )}
           <button type="button" aria-expanded={metadataOpen} onClick={toggleMetadata}>

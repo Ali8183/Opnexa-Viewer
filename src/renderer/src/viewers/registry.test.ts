@@ -11,6 +11,8 @@ import { OfficeViewer } from './officeViewerPlugin'
 import { GISViewer } from './gisViewerPlugin'
 import { DatabaseViewer } from './databaseViewerPlugin'
 import { ModelViewer } from './modelViewerPlugin'
+import { ExecutableViewer } from './executableViewerPlugin'
+import { DiskImageViewer } from './diskImageViewerPlugin'
 
 vi.mock('./monacoSetup', () => ({
   monaco: {
@@ -163,6 +165,60 @@ describe('viewer scoring and selection', () => {
     expect(getViewer(docx)).toBe(OfficeViewer)
     expect(OfficeViewer.canHandle(legacyDoc)).toBe(60)
     expect(getViewer(legacyDoc)).toBe(OfficeViewer)
+  })
+
+  it('routes executables and disk images by magic (>=90) or extension (60) without capturing unknown.bin', () => {
+    const pe = makeFileInfo({
+      extension: 'exe',
+      detectedFormat: 'exe',
+      mimeType: 'application/x-msdownload',
+      detectionSource: 'magic'
+    })
+    const elf = makeFileInfo({
+      extension: 'bin',
+      detectedFormat: 'elf',
+      mimeType: 'application/x-elf',
+      detectionSource: 'magic'
+    })
+    const jar = makeFileInfo({
+      extension: 'jar',
+      detectedFormat: 'zip',
+      mimeType: 'application/zip',
+      detectionSource: 'magic'
+    })
+    const unknownBin = makeFileInfo({
+      extension: 'bin',
+      detectedFormat: 'unknown',
+      mimeType: 'unknown',
+      detectionSource: 'unknown'
+    })
+    const isoMagic = makeFileInfo({
+      extension: 'iso',
+      detectedFormat: 'iso',
+      mimeType: 'application/x-iso9660-image',
+      detectionSource: 'magic'
+    })
+    const imgExt = makeFileInfo({
+      extension: 'img',
+      detectedFormat: 'img',
+      mimeType: 'application/x-raw-disk-image',
+      detectionSource: 'extension'
+    })
+
+    expect(ExecutableViewer.canHandle(pe)).toBeGreaterThanOrEqual(90)
+    expect(getViewer(pe)).toBe(ExecutableViewer)
+    expect(ExecutableViewer.canHandle(elf)).toBeGreaterThanOrEqual(90)
+    expect(getViewer(elf)).toBe(ExecutableViewer)
+    expect(ExecutableViewer.canHandle(jar)).toBeGreaterThanOrEqual(90)
+    expect(ArchiveViewer.canHandle(jar)).toBe(0)
+    expect(getViewer(jar)).toBe(ExecutableViewer)
+    expect(ExecutableViewer.canHandle(unknownBin)).toBe(0)
+    expect(getViewer(unknownBin)).toBe(HexViewer)
+
+    expect(DiskImageViewer.canHandle(isoMagic)).toBeGreaterThanOrEqual(90)
+    expect(getViewer(isoMagic)).toBe(DiskImageViewer)
+    expect(DiskImageViewer.canHandle(imgExt)).toBe(60)
+    expect(getViewer(imgExt)).toBe(DiskImageViewer)
   })
 
   it('allows a new plugin to be registered without changing core selection code', () => {

@@ -135,6 +135,10 @@ test.beforeAll(async () => {
     'legacy-document.doc',
     Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00, 0x01])
   )
+  paths.legacyPpt = await writeFixture(
+    'legacy-presentation.ppt',
+    Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00, 0x01])
+  )
   paths.ttf = await writeFixture(
     'Türkçe font örneği.ttf',
     await readFile(
@@ -192,6 +196,19 @@ endsolid triangle
   paths.cbz = await writeFixture(
     'comic.cbz',
     Buffer.from(zipSync({ 'pages/001.png': new Uint8Array(await readFile(paths.png)) }))
+  )
+  paths.pe = await writeFixture('sample.exe', createMinimalPe64Fixture())
+  paths.elf = await writeFixture('sample.elf', createMinimalElf64Fixture())
+  paths.iso = await writeFixture('sample.iso', createIso9660Fixture('E2E_DISC'))
+  const uniformBlock = Buffer.from(Array.from({ length: 512 }, (_, index) => index % 256))
+  paths.analysisBin = await writeFixture(
+    'analysis-test.bin',
+    Buffer.concat([
+      Buffer.from([0xff, 0x00, 0xfe, 0x80, 0x00]),
+      Buffer.from('VisibleAnalysisString', 'ascii'),
+      Buffer.alloc(256, 0x00),
+      uniformBlock
+    ])
   )
   paths.wav = await writeFixture('sample.wav', createWaveFile())
   const ffmpegPath = appRequire('ffmpeg-static') as string
@@ -669,6 +686,18 @@ test('component screen shows status and unsupported Office file offers Hex fallb
   await capture('office-component-hex')
 })
 
+test('legacy .ppt offers LibreOffice download prompt and falls back to HexViewer', async () => {
+  await dropFile(fixtures.legacyPpt, 'office-ppt-prompt', 'OfficeViewer')
+  const prompt = page.locator('.office-component-prompt')
+  await expect(prompt).toContainText('Bu dosya için LibreOffice bileşeni gerekli')
+  await expect(prompt.getByRole('button', { name: 'İndir' })).toBeVisible()
+  await capture('office-ppt-prompt')
+  await prompt.getByRole('button', { name: 'Hex olarak aç' }).click()
+  await expect(page.getByText('Görüntüleyici: HexViewer', { exact: true })).toBeVisible()
+  await expect(page.locator('.hex-viewer')).toBeVisible()
+  await capture('office-ppt-hex')
+})
+
 test('archive contents are listed without extracting files', async () => {
   await dropFile(fixtures.zip, 'archive', 'ArchiveViewer')
   await expect(page.getByRole('treeitem').first()).toContainText('folder')
@@ -684,6 +713,116 @@ test('unknown binary files use HexViewer and the information bar stays populated
   await awaitNoConsoleErrors()
   await capture('unknown')
 })
+
+test('minimal PE and ELF executables open in ExecutableViewer with section details', async () => {
+  await dropFile(fixtures.pe, 'executable-pe', 'ExecutableViewer')
+  await expect(page.locator('.executable-viewer')).toContainText('x86-64')
+  await page.getByRole('tab', { name: /Bölümler/ }).click()
+  await expect(page.locator('.executable-viewer')).toContainText('.text')
+  await capture('executable-pe')
+
+  await dropFile(fixtures.elf, 'executable-elf', 'ExecutableViewer')
+  await expect(page.locator('.executable-viewer')).toContainText('ELF')
+  await page.getByRole('tab', { name: /Bölümler/ }).click()
+  await expect(page.locator('.executable-viewer')).toContainText('.text')
+  await capture('executable-elf')
+  await awaitNoConsoleErrors()
+})
+
+test('disk image (.iso) opens in DiskImageViewer and shows ISO9660 header info', async () => {
+  await dropFile(fixtures.iso, 'disk-image-iso', 'DiskImageViewer')
+  await expect(page.locator('.disk-image-viewer')).toContainText('ISO9660')
+  await expect(page.locator('.disk-image-viewer')).toContainText('E2E_DISC')
+  await capture('disk-image-iso')
+  await awaitNoConsoleErrors()
+})
+
+test('HexViewer analysis tabs extract strings, plot entropy chart, and compute file hashes', async () => {
+  await dropFile(fixtures.analysisBin, 'analysis-hex', 'HexViewer')
+  await expect(page.locator('.hex-viewer')).toBeVisible()
+
+  await page.getByRole('tab', { name: 'Strings' }).click()
+  await expect(page.locator('.strings-panel')).toContainText('VisibleAnalysisString')
+  await capture('analysis-strings')
+
+  await page.getByRole('tab', { name: 'Entropi' }).click()
+  const chart = page.locator('.entropy-chart')
+  await expect(chart).toBeVisible()
+  await expect(chart.locator('polyline')).toHaveAttribute('points', /.+/)
+  await expect(page.locator('.entropy-panel')).toContainText('şifreli veya sıkıştırılmış olabilir')
+  await capture('analysis-entropy')
+
+  await page.getByRole('tab', { name: 'Bilgi' }).click()
+  await expect(page.locator('.analysis-info-panel')).toContainText(/[a-f0-9]{64}/)
+  await capture('analysis-info')
+  await awaitNoConsoleErrors()
+})
+
+function createMinimalPe64Fixture(): Buffer {
+  const buf = Buffer.alloc(0x400, 0)
+  buf.write('MZ', 0, 'ascii')
+  buf.writeUInt32LE(0x80, 0x3c)
+  buf.write('PE\0\0', 0x80, 'ascii')
+  buf.writeUInt16LE(0x8664, 0x84)
+  buf.writeUInt16LE(1, 0x86)
+  buf.writeUInt32LE(1_700_000_000, 0x88)
+  buf.writeUInt16LE(0xf0, 0x94)
+  buf.writeUInt16LE(0x0022, 0x96)
+  buf.writeUInt16LE(0x020b, 0x98)
+  buf.writeUInt32LE(0x1000, 0x98 + 16)
+  buf.writeBigUInt64LE(0x140000000n, 0x98 + 24)
+  buf.writeUInt32LE(0x1000, 0x98 + 32)
+  buf.writeUInt32LE(0x200, 0x98 + 36)
+  buf.writeUInt32LE(0x2000, 0x98 + 56)
+  buf.writeUInt32LE(0x200, 0x98 + 60)
+  buf.writeUInt16LE(3, 0x98 + 68)
+  buf.writeUInt32LE(16, 0x98 + 108)
+  buf.write('.text', 0x188, 'ascii')
+  buf.writeUInt32LE(0x200, 0x188 + 8)
+  buf.writeUInt32LE(0x1000, 0x188 + 12)
+  buf.writeUInt32LE(0x200, 0x188 + 16)
+  buf.writeUInt32LE(0x200, 0x188 + 20)
+  buf.writeUInt32LE(0x60000020, 0x188 + 36)
+  return buf
+}
+
+function createMinimalElf64Fixture(): Buffer {
+  const buf = Buffer.alloc(64 + 16 + 16 + 3 * 64, 0)
+  buf.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0], 0)
+  buf.writeUInt16LE(2, 16)
+  buf.writeUInt16LE(62, 18)
+  buf.writeUInt32LE(1, 20)
+  buf.writeBigUInt64LE(0x401000n, 24)
+  const shoff = 64 + 16 + 16
+  buf.writeBigUInt64LE(BigInt(shoff), 40)
+  buf.writeUInt16LE(64, 52)
+  buf.writeUInt16LE(64, 58)
+  buf.writeUInt16LE(3, 60)
+  buf.writeUInt16LE(2, 62)
+  buf.write('\0.text\0.shstrtab\0', 80, 'ascii')
+  const s1 = shoff + 64
+  buf.writeUInt32LE(1, s1)
+  buf.writeUInt32LE(1, s1 + 4)
+  buf.writeBigUInt64LE(6n, s1 + 8)
+  buf.writeBigUInt64LE(0x401000n, s1 + 16)
+  buf.writeBigUInt64LE(64n, s1 + 24)
+  buf.writeBigUInt64LE(16n, s1 + 32)
+  const s2 = shoff + 128
+  buf.writeUInt32LE(7, s2)
+  buf.writeUInt32LE(3, s2 + 4)
+  buf.writeBigUInt64LE(80n, s2 + 24)
+  buf.writeBigUInt64LE(16n, s2 + 32)
+  return buf
+}
+
+function createIso9660Fixture(label: string): Buffer {
+  const buf = Buffer.alloc(0x9000, 0)
+  buf[0x8000] = 1
+  buf.write('CD001', 0x8001, 'ascii')
+  buf[0x8006] = 1
+  buf.write(label.padEnd(32, ' '), 0x8028, 'ascii')
+  return buf
+}
 
 async function awaitNoConsoleErrors(): Promise<void> {
   expect(consoleErrors).toEqual([])

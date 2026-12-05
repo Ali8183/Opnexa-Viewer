@@ -712,3 +712,161 @@ button:hover {
   margin: 16px auto;
   object-fit: contain;
 }
+
+.viewer-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--ev-c-gray-2);
+  padding-bottom: 10px;
+}
+
+.viewer-tabs .tab-active {
+  background: var(--ev-c-gray-1);
+  border-color: var(--ev-c-text-2);
+  color: var(--ev-c-text-1);
+}
+
+.analysis-toolbar,
+.analysis-inline-form,
+.analysis-pagination,
+.entropy-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+}
+
+.analysis-toolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ev-c-text-2);
+}
+
+.analysis-toolbar input,
+.analysis-toolbar select {
+  padding: 6px 10px;
+  border: 1px solid var(--ev-c-gray-2);
+  border-radius: 6px;
+  color: var(--color-text);
+  background: var(--ev-c-black-soft);
+}
+
+.analysis-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 12px;
+  color: var(--ev-c-text-2);
+}
+
+.analysis-meta-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+}
+
+.analysis-meta-list > div {
+  padding: 10px 12px;
+  border: 1px solid var(--ev-c-gray-2);
+  border-radius: 6px;
+  background: var(--ev-c-black-soft);
+}
+
+.analysis-meta-list dt {
+  color: var(--ev-c-text-2);
+  font-size: 12px;
+}
+
+.analysis-meta-list dd {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.analysis-table-wrap {
+  overflow: auto;
+  max-height: calc(100vh - 300px);
+  border: 1px solid var(--ev-c-gray-2);
+  border-radius: 6px;
+}
+
+.analysis-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.analysis-table th,
+.analysis-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--ev-c-gray-3);
+  text-align: left;
+  vertical-align: top;
+}
+
+.analysis-table th {
+  position: sticky;
+  top: 0;
+  background: var(--ev-c-gray-3);
+  color: var(--ev-c-text-1);
+}
+
+.mono-cell,
+.string-value-cell {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.offset-link {
+  padding: 2px 6px;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 12px;
+}
+
+.high-entropy-cell {
+  color: #ffd77a;
+  font-weight: 600;
+}
+
+.entropy-chart {
+  width: 100%;
+  max-width: 820px;
+  height: auto;
+  border: 1px solid var(--ev-c-gray-2);
+  border-radius: 6px;
+  background: var(--ev-c-black-soft);
+}
+
+.entropy-chart-bg {
+  fill: transparent;
+}
+
+.entropy-high-zone {
+  fill: rgba(255, 110, 110, 0.22);
+}
+
+.entropy-threshold-line {
+  stroke: #ffb84d;
+  stroke-width: 1.2;
+  stroke-dasharray: 4 4;
+}
+
+.entropy-line {
+  stroke: #6bc5ff;
+  stroke-width: 2;
+}
+
+.entropy-axis-label {
+  fill: var(--ev-c-text-2);
+  font-size: 11px;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+}
+
+.disk-image-badge {
+  margin: 16px 24px 0;
+  color: var(--ev-c-text-2);
+}

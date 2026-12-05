@@ -121,11 +121,9 @@ boyut/SHA-256 doğrulaması zorunludur. Yarım kalan indirme ve checksum hatası
 temizlenir; geçerli MSI `app.getPath('userData')/components/` altında staging
 klasörüne indirilir ve `msiexec /a /qn TARGETDIR=...` ile aynı kullanıcı
 alanına çıkarılır. Sistem geneline kurulum yapılmaz. Sabit LibreOffice
-26.2.7 Windows x64 MSI'sı 373.121.024 bayt (yaklaşık 356 MiB), SHA-256
+26.2.7.3 Windows x64 MSI'sı 373.121.024 bayt (yaklaşık 356 MiB), SHA-256
 `480fecf759fc6393bd614fbf43753eb95a8198fc1a065d41b727e3b664cd1e59` değerindedir.
-URL ve checksum, Document Foundation'ın resmi [Windows x64 MSI dizininden](https://download.documentfoundation.org/libreoffice/stable/26.2.7/win/x86_64/)
-ve bu MSI için sağladığı [mirrorlist metadata kaynağından](https://download.documentfoundation.org/libreoffice/stable/26.2.7/win/x86_64/LibreOffice_26.2.7_Win_x86-64.msi.mirrorlist)
-doğrulanmıştır. Resmi indirme uç noktası metalink aynalarına yönlendirebildiğinden yalnızca
+URL, kalıcı sürüm arşivi `https://downloadarchive.documentfoundation.org/libreoffice/old/26.2.7.3/win/x86_64/LibreOffice_26.2.7.3_Win_x86-64.msi` adresine sabitlenmiştir; `.msi.sha256` dosyası ve `Content-Length` başlığı doğrudan resmi arşiv sunucusundan doğrulanmıştır. Resmi indirme uç noktası metalink aynalarına yönlendirebildiğinden yalnızca
 registry'de sabit listelenen resmi ayna alan adları kabul edilir.
 
 Kurulu LibreOffice Office dosyalarını ayrı geçici kullanıcı profiliyle,
@@ -136,28 +134,23 @@ Kurulu değilse DOCX/tablo/PPTX hafif viewer'ı kullanılır; hafif desteği olm
 belgelerde kullanıcıya LibreOffice indirme veya HexViewer seçeneği sunulur.
 Renderer ham dosya sistemi veya indirilen dosyanın yolunu alamaz.
 
-Kaynak paketleme girdilerindeki sidecar ağaçlarının toplamı (FFmpeg, FFprobe,
-ExifTool, 7-Zip ve ImageMagick kaynakları; npm paketlerindeki platform
-varyantları dahil) **744.300.934 bayt / 709,82 MiB** olarak ölçülmüştür.
-Windows x64 için `electron-builder --dir` çıktısındaki gerçek sidecar hedefleri
-**744.220.417 bayt / 709,74 MiB** yer kaplar; bunun **262.807.458 baytı /
-250,63 MiB** ImageMagick'tir. İsteğe bağlı bileşene dönüştürülmesi bu miktarda
-paket payload'ı tasarrufu sağlar; yan araç payload'ı **481.412.959 bayt /
-459,11 MiB** olurdu. Aynı unpacked uygulama ölçümünde Electron, uygulama ve
-sidecar'ların toplamı **1.358.868.954 bayt / 1.295,92 MiB**'dir; ImageMagick
-çıkarılırsa teorik toplam **1.096.061.496 bayt / 1.045,29 MiB** olur. Bu görev
-ImageMagick'i isteğe bağlı bileşene dönüştürmez.
+`electron-builder.yml` içindeki `win.files` kuralları `ffprobe-static` (`darwin`, `linux`, `win32/ia32`), `7zip-bin` (`linux`, `mac`, `win/arm64`, `win/ia32`) ve `exiftool-vendored.pl` platform ikililerini Windows x64 paketinden hariç tutar; yalnızca geçerli platformun (`win32/x64`) ikilileri paketlenir. `ffmpeg-static` zaten yalnızca Windows x64 `ffmpeg.exe` içerir, `exiftool-vendored.exe` ise yalnızca Windows ikilisini taşır.
 
-Gerçek Windows x64 unpacked çıktısındaki araç bazlı sidecar ölçümleri:
+Windows x64 için `electron-builder --dir` çıktısındaki yan araç boyutları önce ve sonra:
 
-| Araç        |            Bayt |        MiB |
-| ----------- | --------------: | ---------: |
-| FFmpeg      |      82.916.773 |      79,08 |
-| FFprobe     |     351.498.224 |     335,21 |
-| ExifTool    |      34.694.444 |      33,09 |
-| 7-Zip       |      12.303.518 |      11,73 |
-| ImageMagick |     262.807.458 |     250,63 |
-| **Toplam**  | **744.220.417** | **709,74** |
+- **Önceki yan araç toplamı**: **744.220.417 bayt / 709,74 MiB** (ImageMagick olmadan 481.412.959 bayt / 459,11 MiB; toplam unpacked uygulama 1.358.868.954 bayt / 1.295,92 MiB).
+- **Sonraki yan araç toplamı**: **444.714.069 bayt / 424,11 MiB** (**299.506.348 bayt / 285,63 MiB** azalma; ImageMagick hariç 181.906.611 bayt / 173,48 MiB). Sonraki toplam unpacked uygulama (Three.js/GIS/çalıştırılabilir ayrıştırıcı bağımlılıkları dahil) **1.467.053.182 bayt / 1.399,09 MiB**'dir.
+
+Gerçek Windows x64 unpacked çıktısındaki araç bazlı sidecar ölçümleri (önce → sonra):
+
+| Araç        |     Önce (Bayt) | Önce (MiB) |    Sonra (Bayt) | Sonra (MiB) |
+| ----------- | --------------: | ---------: | --------------: | ----------: |
+| FFmpeg      |      82.916.773 |      79,08 |      82.916.773 |       79,08 |
+| FFprobe     |     351.498.224 |     335,21 |      63.061.968 |       60,14 |
+| ExifTool    |      34.694.444 |      33,09 |      34.694.444 |       33,09 |
+| 7-Zip       |      12.303.518 |      11,73 |       1.233.426 |        1,18 |
+| ImageMagick |     262.807.458 |     250,63 |     262.807.458 |      250,63 |
+| **Toplam**  | **744.220.417** | **709,74** | **444.714.069** |  **424,11** |
 
 Gerçek LibreOffice MSI indirme ve DOCX→PDF E2E denemesi başlatılmış, ancak
 resmi indirme bağlantısı TLS aktarımı sırasında `ECONNRESET` ile bağlantıyı
@@ -202,6 +195,12 @@ okunamazsa uygulama bunu hata olarak bildirir. Binary lisans ayrıntıları içi
 Metadata, kullanıcı “Dosya Hakkında” panelini açtığında ExifTool ile ana
 süreçte okunur; arama/gruplama yereldir ve metadata hiçbir ağ isteğine
 gönderilmez.
+
+### Çalıştırılabilir dosyalar, disk imajları ve evrensel dosya analizi
+
+- **ExecutableViewer (`src/renderer/src/viewers/executableViewerPlugin.ts`)**: PE (`pe-library`), ELF (`elfy`) ve Mach-O/Universal (`macho`) için yerleşik npm kütüphaneleri kullanılmış; WebAssembly (LEB128 bölüm gezgini, `WebAssembly.Module` çalıştırmadan), Java `.class`, Android `.dex` ve `yauzl` üzerinden `.jar`/`.apk` konteynerleri ise sınırlı başlık okuyucularla desteklenmiştir. Sıfırdan tam PE/ELF/Mach-O parser yazmak yerine bu kütüphanelerin seçilmesi karmaşık relokasyon/bölüm/komut biçimlerinde bakım yükünü azaltır; ek olarak `macho` ve `elfy` çağrılarından önce bölüm/komut sayısı ve döngüsel offset sınırları ana süreçte doğrulanır. Dosya asla çalıştırılmaz; en fazla 32 MiB okuma, 256 bölüm, 1.000 içe/dışa aktarım ve 5 saniye ayrıştırma süresi sınırı uygulanır.
+- **DiskImageViewer (`src/renderer/src/viewers/diskImageViewerPlugin.ts`)**: `iso`, `img`, `vhd`, `vhdx`, `vmdk`, `dmg`, `wim`, `squashfs`, `cab`, `msi`, `deb` ve `rpm` imajlarını önce mevcut 7-Zip sidecar altyapısıyla (`10.000` girdi sınırı) listeler. Listeleme başarısız olursa ana süreç ilk 128 KB'tan MBR/GPT bölüm tablosu ile ISO9660 (`CD001`), NTFS, FAT12/16/32, ext2/3/4, SquashFS, VHDX, VMDK, WIM, CAB, DEB ve RPM imzalarını çıkarır.
+- **Evrensel Dosya Analizi (`HexViewer` / `HexAnalysisView.tsx`)**: Tüm viewer'lardan üst çubuktaki “Analiz (Hex olarak aç)” düğmesiyle erişilebilir ve `Hex | Strings | Entropi | Bilgi` sekmelerini sunar. Büyük dosyalarda tüm dosya belleğe alınmaz: Hex sekmesi `analysis:readChunk` ile 64 KB'lık pencereler okur, `Ctrl+G` offset atlama ve akışlı hex/metin arama destekler; Strings sekmesi ana süreçte parça parça tarama yaparak ASCII ve UTF-16LE dizeleri (`minLength` varsayılan 5, en fazla 50.000 sonuç) çıkarır; Entropi sekmesi blok bazlı Shannon entropisini SVG çizgi grafikte gösterir ve `>7.5` bölgeleri işaretler; Bilgi sekmesi magic bytes, tarihler ve akış halinde ilerleme bildirimli MD5/SHA-1/SHA-256 özetlerini sunar.
 
 ## Kararlar
 

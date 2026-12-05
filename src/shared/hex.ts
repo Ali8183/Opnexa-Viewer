@@ -1,4 +1,4 @@
-export function formatHexRows(content: Uint8Array, maxBytes = 64 * 1024): string[] {
+export function formatHexRows(content: Uint8Array, maxBytes = 64 * 1024, baseOffset = 0): string[] {
   const rows: string[] = []
   const visibleContent = content.subarray(0, maxBytes)
 
@@ -8,8 +8,9 @@ export function formatHexRows(content: Uint8Array, maxBytes = 64 * 1024): string
     const ascii = Array.from(bytes, (byte) =>
       byte >= 32 && byte <= 126 ? String.fromCharCode(byte) : '.'
     ).join('')
+    const displayOffset = (baseOffset + offset).toString(16).padStart(8, '0')
 
-    rows.push(`${offset.toString(16).padStart(8, '0')} | ${hex.padEnd(47, ' ')} | ${ascii}`)
+    rows.push(`${displayOffset} | ${hex.padEnd(47, ' ')} | ${ascii}`)
   }
 
   return rows

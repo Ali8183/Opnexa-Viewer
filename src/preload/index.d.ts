@@ -4,18 +4,27 @@ import type {
   ComponentDownloadProgress,
   ConversionProgress,
   ConvertedMedia,
+  DiskImageDocument,
   EbookDocument,
+  EntropyAnalysisResult,
+  ExecutableDocument,
   ComicBook,
+  FileAnalysisMeta,
+  FileChunkResult,
+  FileHashesResult,
   FileInfo,
+  FileSearchResult,
   DatabaseDocument,
   DatabasePage,
   GISDocument,
+  HashProgress,
   ImageConversionResult,
   MediaProbeInfo,
   MetadataGroup,
   ModelReadProgress,
   OfficePreview,
   OptionalComponentStatus,
+  StringsExtractionResult,
   ToolStatusSummary
 } from '../shared/types'
 
@@ -39,6 +48,21 @@ declare global {
         search: string
       ): Promise<DatabasePage>
       openGIS(path: string): Promise<GISDocument>
+      openExecutable(path: string): Promise<ExecutableDocument>
+      openDiskImage(path: string): Promise<DiskImageDocument>
+      readFileChunk(path: string, offset: number, length: number): Promise<FileChunkResult>
+      searchFile(
+        path: string,
+        query: string,
+        mode: 'hex' | 'text',
+        startOffset: number
+      ): Promise<FileSearchResult>
+      extractStrings(path: string, minLength?: number): Promise<StringsExtractionResult>
+      analyzeEntropy(path: string): Promise<EntropyAnalysisResult>
+      getFileAnalysisInfo(path: string): Promise<FileAnalysisMeta>
+      computeFileHashes(path: string, jobId: string): Promise<FileHashesResult>
+      cancelHashComputation(jobId: string): Promise<void>
+      onHashProgress(callback: (progress: HashProgress) => void): () => void
       listArchive(path: string): Promise<ArchiveListing>
       openEbook(path: string): Promise<EbookDocument | ComicBook>
       openOffice(path: string, jobId: string): Promise<OfficePreview>

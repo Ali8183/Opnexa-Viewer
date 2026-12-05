@@ -5,18 +5,27 @@ import type {
   ComponentDownloadProgress,
   ConversionProgress,
   ConvertedMedia,
+  DiskImageDocument,
   EbookDocument,
+  EntropyAnalysisResult,
+  ExecutableDocument,
   ComicBook,
+  FileAnalysisMeta,
+  FileChunkResult,
+  FileHashesResult,
   FileInfo,
+  FileSearchResult,
   DatabaseDocument,
   DatabasePage,
   GISDocument,
+  HashProgress,
   ImageConversionResult,
   MediaProbeInfo,
   MetadataGroup,
   ModelReadProgress,
   OfficePreview,
   OptionalComponentStatus,
+  StringsExtractionResult,
   ToolStatusSummary
 } from '../shared/types'
 
@@ -49,6 +58,35 @@ const api = {
     search: string
   ): Promise<DatabasePage> => ipcRenderer.invoke('database:page', path, tableName, page, search),
   openGIS: (path: string): Promise<GISDocument> => ipcRenderer.invoke('gis:open', path),
+  openExecutable: (path: string): Promise<ExecutableDocument> =>
+    ipcRenderer.invoke('executable:open', path),
+  openDiskImage: (path: string): Promise<DiskImageDocument> =>
+    ipcRenderer.invoke('diskImage:open', path),
+  readFileChunk: (path: string, offset: number, length: number): Promise<FileChunkResult> =>
+    ipcRenderer.invoke('analysis:readChunk', path, offset, length),
+  searchFile: (
+    path: string,
+    query: string,
+    mode: 'hex' | 'text',
+    startOffset: number
+  ): Promise<FileSearchResult> =>
+    ipcRenderer.invoke('analysis:search', path, query, mode, startOffset),
+  extractStrings: (path: string, minLength?: number): Promise<StringsExtractionResult> =>
+    ipcRenderer.invoke('analysis:strings', path, minLength),
+  analyzeEntropy: (path: string): Promise<EntropyAnalysisResult> =>
+    ipcRenderer.invoke('analysis:entropy', path),
+  getFileAnalysisInfo: (path: string): Promise<FileAnalysisMeta> =>
+    ipcRenderer.invoke('analysis:info', path),
+  computeFileHashes: (path: string, jobId: string): Promise<FileHashesResult> =>
+    ipcRenderer.invoke('analysis:hashes', path, jobId),
+  cancelHashComputation: (jobId: string): Promise<void> =>
+    ipcRenderer.invoke('analysis:cancelHash', jobId),
+  onHashProgress: (callback: (progress: HashProgress) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, progress: HashProgress): void =>
+      callback(progress)
+    ipcRenderer.on('analysis:hashProgress', listener)
+    return () => ipcRenderer.removeListener('analysis:hashProgress', listener)
+  },
   listArchive: (path: string): Promise<ArchiveListing> => ipcRenderer.invoke('archive:list', path),
   openEbook: (path: string): Promise<EbookDocument | ComicBook> =>
     ipcRenderer.invoke('ebook:open', path),

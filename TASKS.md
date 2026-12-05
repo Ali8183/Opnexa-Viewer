@@ -71,25 +71,37 @@
   koordinat düzleminde çizim ve özellik tablosu.
 - `shpjs` Node/Electron başlangıç hatasının dinamik ESM yüklemesiyle giderilmesi;
   ModelViewer ve GISViewer Electron E2E doğrulaması.
+- `electron-builder.yml` içinde `win.files` ile `ffprobe-static` ve `7zip-bin`
+  diğer platform ikililerinin hariç tutulması (yan araç toplamı 709,74 MiB'den
+  424,11 MiB'ye indirildi).
+- LibreOffice bileşeninin kalıcı `downloadarchive.documentfoundation.org`
+  26.2.7.3 URL'sine sabitlenmesi, `.msi.sha256` doğrulaması ve `.ppt` E2E
+  senaryosunun eklenmesi.
+- `ExecutableViewer`: PE (`pe-library`), ELF (`elfy`), Mach-O/Universal (`macho`),
+  WASM, Java `.class`/`.jar`, Android `.dex`/`.apk` başlık, bölüm entropisi,
+  import/export, imza varlığı ve paketleyici ipucu incelemesi.
+- `DiskImageViewer`: 7-Zip ile imaj içerik listeleme ve başarısızlıkta MBR/GPT
+  bölüm tablosu + FAT/NTFS/ext/ISO9660/konteyner imza tespiti.
+- Evrensel Dosya Analizi (`HexViewer`): `Hex | Strings | Entropi | Bilgi`
+  sekmeleri, chunk okuma, `Ctrl+G` offset atlama, hex/metin arama, ASCII/UTF-16LE
+  strings çıkarımı, SVG Shannon entropi grafiği ve akışlı MD5/SHA-1/SHA-256.
 
 ## Sırada
 
-- Çalıştırılabilir dosyalar (PE/ELF/Mach-O).
-- Disk imajları.
-- Strings ve entropi analizi.
+- Disk imajları dışındaki ham imaj dosya sistemi içerik ağaçları (yalnız 7-Zip'in desteklemediği özel FS ayrıştırması).
 - CAD formatları.
 - Bilimsel formatlar (HDF5/NetCDF).
 - Eski formatlar.
-- Paketleme ve boyut küçültme.
+- Paketleme ve boyut küçültme (ImageMagick'in isteğe bağlı bileşen yapılması).
 - Performans iyileştirmeleri.
 
 ## Bilinen sorunlar
 
-- Mevcut sidecar payload'ı (platforma özgü npm paket varyantları ve
-  ImageMagick dahil) 744.300.934 bayt / 709,82 MiB açılmış boyuttadır.
-  ImageMagick bunun 262.807.458 bayt / 250,63 MiB bölümüdür; isteğe bağlı
-  yapılmasının teorik kazancı raporlandı, bu görevde değişiklik yapılmadı.
-  ImageMagick ve indirilen araç binary'leri git dışında tutulur.
+- Mevcut sidecar payload'ı Windows x64 dışı `ffprobe-static` ve `7zip-bin`
+  ikilileri hariç tutulduktan sonra **444.714.069 bayt / 424,11 MiB** boyutundadır
+  (önce 744.220.417 bayt / 709,74 MiB idi). ImageMagick bunun 262.807.458 bayt /
+  250,63 MiB bölümüdür; isteğe bağlı yapılmadı. ImageMagick ve indirilen araç
+  binary'leri git dışında tutulur.
 - LibreOffice indirme bileşeni yalnız Windows x64 için yapılandırılmıştır;
   çevrimdışı kullanımda veya kullanıcı indirmeyi reddederse hafif desteği
   olmayan belgeler HexViewer'a düşer.
@@ -107,4 +119,6 @@
   özellikleri veya DRM korumalı dosyalar desteklenmez.
 - Ses/video yerel oynatma desteği Electron/Chromium build'ine ve medya codec'ine
   bağlıdır; desteklenmeyen türlerde FFmpeg dönüştürmesi sunulur.
-- HexViewer içinde dosya metin dizelerinin çıkarımı henüz eklenmedi.
+- HexViewer içinde dosya metin dizelerinin çıkarımı, entropi ve hash analizi
+  eklendi; ancak `.exe`/`.elf` dışındaki sıkıştırılmış ikili içindeki sembollerin
+  tam sembol çözümü (PDB/DWARF) kapsam dışıdır.

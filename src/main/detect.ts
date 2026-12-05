@@ -7,21 +7,30 @@ export const MAGIC_BYTES_LIMIT = 4100
 export const CONTENT_ANALYSIS_LIMIT = 8 * 1024
 
 const extensionTypes: Record<string, { format: string; mimeType: string }> = {
+  apk: { format: 'apk', mimeType: 'application/vnd.android.package-archive' },
   avif: { format: 'avif', mimeType: 'image/avif' },
   bmp: { format: 'bmp', mimeType: 'image/bmp' },
   '7z': { format: '7z', mimeType: 'application/x-7z-compressed' },
   bat: { format: 'bat', mimeType: 'text/plain' },
   c: { format: 'c', mimeType: 'text/x-c' },
+  cab: { format: 'cab', mimeType: 'application/vnd.ms-cab-compressed' },
   cc: { format: 'cpp', mimeType: 'text/x-c++' },
+  class: { format: 'class', mimeType: 'application/java-vm' },
   csv: { format: 'csv', mimeType: 'text/csv' },
   css: { format: 'css', mimeType: 'text/css' },
   cpp: { format: 'cpp', mimeType: 'text/x-c++' },
   cs: { format: 'cs', mimeType: 'text/x-csharp' },
+  deb: { format: 'deb', mimeType: 'application/x-deb' },
+  dex: { format: 'dex', mimeType: 'application/vnd.android.dex' },
+  dll: { format: 'dll', mimeType: 'application/vnd.microsoft.portable-executable' },
+  dmg: { format: 'dmg', mimeType: 'application/x-apple-diskimage' },
   doc: { format: 'doc', mimeType: 'application/msword' },
   docx: {
     format: 'docx',
     mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   },
+  dylib: { format: 'dylib', mimeType: 'application/x-mach-binary' },
+  elf: { format: 'elf', mimeType: 'application/x-elf' },
   exe: { format: 'exe', mimeType: 'application/vnd.microsoft.portable-executable' },
   gif: { format: 'gif', mimeType: 'image/gif' },
   go: { format: 'go', mimeType: 'text/x-go' },
@@ -29,17 +38,33 @@ const extensionTypes: Record<string, { format: string; mimeType: string }> = {
   hpp: { format: 'cpp', mimeType: 'text/x-c++' },
   htm: { format: 'html', mimeType: 'text/html' },
   html: { format: 'html', mimeType: 'text/html' },
+  img: { format: 'img', mimeType: 'application/x-raw-disk-image' },
   ini: { format: 'ini', mimeType: 'text/plain' },
+  iso: { format: 'iso', mimeType: 'application/x-iso9660-image' },
+  jar: { format: 'jar', mimeType: 'application/java-archive' },
   jpeg: { format: 'jpeg', mimeType: 'image/jpeg' },
   jpg: { format: 'jpg', mimeType: 'image/jpeg' },
   flac: { format: 'flac', mimeType: 'audio/flac' },
   m4a: { format: 'm4a', mimeType: 'audio/mp4' },
   mkv: { format: 'mkv', mimeType: 'video/x-matroska' },
   mp4: { format: 'mp4', mimeType: 'video/mp4' },
+  msi: { format: 'msi', mimeType: 'application/x-msi' },
+  o: { format: 'o', mimeType: 'application/x-elf' },
+  ocx: { format: 'ocx', mimeType: 'application/vnd.microsoft.portable-executable' },
   ogg: { format: 'ogg', mimeType: 'audio/ogg' },
   rar: { format: 'rar', mimeType: 'application/vnd.rar' },
+  rpm: { format: 'rpm', mimeType: 'application/x-rpm' },
+  scr: { format: 'scr', mimeType: 'application/vnd.microsoft.portable-executable' },
+  so: { format: 'so', mimeType: 'application/x-elf' },
+  squashfs: { format: 'squashfs', mimeType: 'application/x-squashfs' },
+  sys: { format: 'sys', mimeType: 'application/vnd.microsoft.portable-executable' },
   tar: { format: 'tar', mimeType: 'application/x-tar' },
   tgz: { format: 'tgz', mimeType: 'application/gzip' },
+  vhd: { format: 'vhd', mimeType: 'application/x-vhd' },
+  vhdx: { format: 'vhdx', mimeType: 'application/x-vhdx' },
+  vmdk: { format: 'vmdk', mimeType: 'application/x-vmdk' },
+  wasm: { format: 'wasm', mimeType: 'application/wasm' },
+  wim: { format: 'wim', mimeType: 'application/x-ms-wim' },
   java: { format: 'java', mimeType: 'text/x-java-source' },
   js: { format: 'js', mimeType: 'text/javascript' },
   json: { format: 'json', mimeType: 'application/json' },
@@ -125,7 +150,8 @@ export async function detectFormat(
   content: Uint8Array,
   extension: string
 ): Promise<Pick<FileInfo, 'detectedFormat' | 'mimeType' | 'detectionSource'>> {
-  const magicType = await fileTypeFromBuffer(content.subarray(0, MAGIC_BYTES_LIMIT))
+  const magicWindow = content.subarray(0, MAGIC_BYTES_LIMIT)
+  const magicType = await fileTypeFromBuffer(magicWindow)
   const isTgaCursorCollision =
     extension.toLowerCase() === 'tga' &&
     magicType?.ext === 'cur' &&
@@ -138,6 +164,9 @@ export async function detectFormat(
   if (magicType && !isTgaCursorCollision) {
     return { detectedFormat: magicType.ext, mimeType: magicType.mime, detectionSource: 'magic' }
   }
+
+  const customMagic = detectCustomMagic(magicWindow)
+  if (customMagic) return customMagic
 
   const extensionType = extensionTypes[extension.toLowerCase()]
   if (extensionType) {
@@ -165,6 +194,54 @@ export async function detectFormat(
   return { detectedFormat: 'unknown', mimeType: 'unknown', detectionSource: 'unknown' }
 }
 
+function detectCustomMagic(
+  bytes: Uint8Array
+): Pick<FileInfo, 'detectedFormat' | 'mimeType' | 'detectionSource'> | null {
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0x64 &&
+    bytes[1] === 0x65 &&
+    bytes[2] === 0x78 &&
+    bytes[3] === 0x0a
+  ) {
+    return {
+      detectedFormat: 'dex',
+      mimeType: 'application/vnd.android.dex',
+      detectionSource: 'magic'
+    }
+  }
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x4d &&
+    bytes[1] === 0x53 &&
+    bytes[2] === 0x57 &&
+    bytes[3] === 0x49 &&
+    bytes[4] === 0x4d &&
+    bytes[5] === 0x00 &&
+    bytes[6] === 0x00 &&
+    bytes[7] === 0x00
+  ) {
+    return { detectedFormat: 'wim', mimeType: 'application/x-ms-wim', detectionSource: 'magic' }
+  }
+  if (bytes.length >= 8 && Buffer.from(bytes.subarray(0, 8)).toString('ascii') === 'vhdxfile') {
+    return { detectedFormat: 'vhdx', mimeType: 'application/x-vhdx', detectionSource: 'magic' }
+  }
+  if (bytes.length >= 4 && Buffer.from(bytes.subarray(0, 4)).toString('ascii') === 'KDMV') {
+    return { detectedFormat: 'vmdk', mimeType: 'application/x-vmdk', detectionSource: 'magic' }
+  }
+  if (bytes.length >= 4) {
+    const tag = Buffer.from(bytes.subarray(0, 4)).toString('ascii')
+    if (tag === 'hsqs' || tag === 'sqsh') {
+      return {
+        detectedFormat: 'squashfs',
+        mimeType: 'application/x-squashfs',
+        detectionSource: 'magic'
+      }
+    }
+  }
+  return null
+}
+
 export function getFileErrorMessage(error: unknown): string {
   const code =
     typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
@@ -185,7 +262,19 @@ export async function detectFile(path: string): Promise<FileInfo> {
     const prefix = Buffer.alloc(CONTENT_ANALYSIS_LIMIT)
     const { bytesRead } = await file.read(prefix, 0, prefix.length, 0)
     const extension = extname(path).slice(1).toLowerCase()
-    const format = await detectFormat(prefix.subarray(0, bytesRead), extension)
+    let format = await detectFormat(prefix.subarray(0, bytesRead), extension)
+
+    if (format.detectionSource !== 'magic' && size >= 0x8006) {
+      const isoMagic = Buffer.alloc(5)
+      const isoRead = await file.read(isoMagic, 0, 5, 0x8001)
+      if (isoRead.bytesRead === 5 && isoMagic.toString('ascii') === 'CD001') {
+        format = {
+          detectedFormat: 'iso',
+          mimeType: 'application/x-iso9660-image',
+          detectionSource: 'magic'
+        }
+      }
+    }
 
     return {
       path,

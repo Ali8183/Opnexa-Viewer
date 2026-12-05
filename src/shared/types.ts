@@ -188,8 +188,152 @@ export interface ToolStatusSummary {
   error?: string
 }
 
+export interface ExecutableSection {
+  name: string
+  virtualAddress: string
+  virtualSize: number
+  rawSize: number
+  entropy: number
+  flags: string[]
+}
+
+export interface ExecutableImport {
+  library: string
+  symbol: string
+}
+
+export interface ExecutableExport {
+  name: string
+  ordinal?: number
+  address?: string
+}
+
+export interface ExecutableResource {
+  type: string
+  name: string
+  language: string
+  size: number
+}
+
+export interface ExecutableDocument {
+  kind: 'executable'
+  format: 'PE' | 'ELF' | 'Mach-O' | 'WASM' | 'Java Class' | 'JAR' | 'DEX' | 'APK'
+  architecture: string
+  subsystem: string
+  compileTime: string | null
+  entryPoint: string | null
+  isDotNet: boolean
+  hasDigitalSignature: boolean
+  signatureDetails: string | null
+  packerHints: string[]
+  sections: ExecutableSection[]
+  imports: ExecutableImport[]
+  importsTruncated: boolean
+  exports: ExecutableExport[]
+  exportsTruncated: boolean
+  resources: ExecutableResource[]
+  resourcesTruncated: boolean
+  warnings: string[]
+}
+
+export interface PartitionEntry {
+  index: number
+  type: string
+  bootable: boolean
+  startLba: number
+  sectorCount: number
+  sizeBytes: number
+  name?: string
+}
+
+export interface PartitionTableInfo {
+  type: 'MBR' | 'GPT'
+  diskGuid?: string
+  entries: PartitionEntry[]
+}
+
+export interface FilesystemSignatureInfo {
+  type: string
+  offset: number
+  label: string | null
+  details: string | null
+}
+
+export interface DiskImageDocument {
+  kind: 'disk-image'
+  mode: 'listing' | 'header'
+  format: string
+  listing: ArchiveListing | null
+  partitionTable: PartitionTableInfo | null
+  filesystemSignature: FilesystemSignatureInfo | null
+  fallbackReason: string | null
+}
+
+export interface FileChunkResult {
+  offset: number
+  totalSize: number
+  bytes: Uint8Array
+}
+
+export interface FileSearchResult {
+  found: boolean
+  offset: number | null
+}
+
+export interface ExtractedString {
+  offset: number
+  encoding: 'ASCII' | 'UTF-16LE'
+  value: string
+}
+
+export interface StringsExtractionResult {
+  strings: ExtractedString[]
+  truncated: boolean
+  scannedBytes: number
+}
+
+export interface EntropyBlock {
+  offset: number
+  size: number
+  entropy: number
+  highEntropy: boolean
+}
+
+export interface EntropyAnalysisResult {
+  blocks: EntropyBlock[]
+  overallEntropy: number
+  highEntropyBlockCount: number
+  totalSize: number
+}
+
+export interface FileAnalysisMeta {
+  size: number
+  magicBytesHex: string
+  createdAt: string | null
+  modifiedAt: string | null
+}
+
+export interface FileHashesResult {
+  md5: string
+  sha1: string
+  sha256: string
+}
+
+export interface HashProgress {
+  jobId: string
+  percent: number
+}
+
 export type ViewerContent =
-  Uint8Array | string | ArchiveListing | EbookDocument | ComicBook | DatabaseDocument | GISDocument
+  | Uint8Array
+  | string
+  | ArchiveListing
+  | EbookDocument
+  | ComicBook
+  | DatabaseDocument
+  | GISDocument
+  | ExecutableDocument
+  | DiskImageDocument
 
 export interface ViewerRenderContext {
   updateFileInfo?(changes: Partial<FileInfo>): void

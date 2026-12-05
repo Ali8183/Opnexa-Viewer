@@ -196,10 +196,11 @@ export function listTarEntries(
 
 export function listSevenZipEntries(
   path: string,
-  maxEntries = MAX_ARCHIVE_ENTRIES
+  maxEntries = MAX_ARCHIVE_ENTRIES,
+  binaryPath = path7za
 ): Promise<ArchiveListing> {
   return new Promise((resolve, reject) => {
-    const process = spawn(path7za, ['l', '-slt', '-ba', '-sccUTF-8', '--', path], {
+    const process = spawn(binaryPath, ['l', '-slt', '-ba', '-sccUTF-8', '--', path], {
       windowsHide: true
     })
     const entries: ArchiveEntry[] = []

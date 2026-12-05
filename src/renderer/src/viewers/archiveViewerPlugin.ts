@@ -3,7 +3,7 @@ import type { ArchiveListing, FileInfo, Viewer } from '../../../shared/types'
 import { ArchiveViewerView } from './ArchiveViewer'
 
 const archiveExtensions = new Set(['zip', 'tar', 'tgz', '7z', 'rar'])
-const specialArchiveExtensions = new Set(['epub', 'cbz', 'cbr', 'kmz', '3mf'])
+const specialArchiveExtensions = new Set(['epub', 'cbz', 'cbr', 'kmz', '3mf', 'jar', 'apk'])
 
 export const ArchiveViewer: Viewer = {
   id: 'archive',

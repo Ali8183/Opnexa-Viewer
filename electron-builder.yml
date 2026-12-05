@@ -29,6 +29,26 @@ extraResources:
       - '**/*'
 win:
   executableName: files
+  files:
+    - '!**/.vscode/*'
+    - '!resources/bin/imagemagick/**'
+    - '!resources/imagemagick-policy/**'
+    - '!src/*'
+    - '!electron.vite.config.{js,ts,mjs,cjs}'
+    - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
+    - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
+    - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+    - '!e2e/**'
+    - '!e2e-screenshots/**'
+    - '!dist/**'
+    - '!node_modules/ffprobe-static/bin/darwin/**'
+    - '!node_modules/ffprobe-static/bin/linux/**'
+    - '!node_modules/ffprobe-static/bin/win32/ia32/**'
+    - '!node_modules/7zip-bin/linux/**'
+    - '!node_modules/7zip-bin/mac/**'
+    - '!node_modules/7zip-bin/win/arm64/**'
+    - '!node_modules/7zip-bin/win/ia32/**'
+    - '!node_modules/exiftool-vendored.pl/**'
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}
