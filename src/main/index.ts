@@ -9,6 +9,8 @@ import icon from '../../resources/icon.png?asset'
 import { detectFile, getFileErrorMessage } from './detect'
 import { decodeText } from './textEncoding'
 import { listArchiveEntries } from './archive'
+import { readComicPage } from './archive'
+import { openEbookFile } from './ebook'
 import { MediaRegistry } from './mediaRegistry'
 import { ConversionCache } from './convert/cache'
 import {
@@ -17,6 +19,8 @@ import {
   probeMediaFile,
   convertibleImageExtensions
 } from './convert/service'
+import { convertImageMagickFile, imageMagickExtensions } from './imageMagick'
+import { extractRawEmbeddedPreview } from './rawPreview'
 import { readFileMetadata } from './metadata'
 import { getToolStatus, requireToolPath, resolveToolPath } from './tools/registry'
 import type { ToolRuntime } from './tools/registry'
@@ -24,6 +28,18 @@ import type { ConversionProgress, FileInfo, ToolStatusSummary } from '../shared/
 
 const MAX_FILE_BYTES = 512 * 1024 * 1024
 const MAX_CONVERTED_IMAGE_BYTES = 100 * 1024 * 1024
+const rawImageExtensions = new Set([
+  'arw',
+  'cr2',
+  'cr3',
+  'dng',
+  'nef',
+  'orf',
+  'pef',
+  'raf',
+  'rw2',
+  'srw'
+])
 const authorizedFiles = new Set<string>()
 const mediaRegistry = new MediaRegistry()
 const activeConversions = new Map<
@@ -161,7 +177,7 @@ function getToolRuntime(): ToolRuntime {
   return {
     isPackaged: app.isPackaged,
     resourcesPath: process.resourcesPath,
-    projectRoot: app.getAppPath()
+    projectRoot: app.isPackaged ? app.getAppPath() : resolve(__dirname, '../..')
   }
 }
 
@@ -344,8 +360,35 @@ app.whenReady().then(() => {
     return listArchiveEntries(authorizedPath, extension)
   })
 
+  ipcMain.handle('ebook:open', async (_event, path: unknown) => {
+    const authorizedPath = requireAuthorizedPath(path)
+    return openEbookFile(authorizedPath, getConversionCache())
+  })
+
+  ipcMain.handle('archive:readComicPage', async (_event, path: unknown, rawPageIndex: unknown) => {
+    const authorizedPath = requireAuthorizedPath(path)
+    const extension = extname(authorizedPath).slice(1).toLowerCase()
+    if (extension !== 'cbz' && extension !== 'cbr') {
+      throw new TypeError('Yalnızca CBZ/CBR çizgi roman arşivleri okunabilir.')
+    }
+    if (
+      typeof rawPageIndex !== 'number' ||
+      !Number.isSafeInteger(rawPageIndex) ||
+      rawPageIndex < 0 ||
+      rawPageIndex >= 10_000
+    ) {
+      throw new TypeError('Çizgi roman sayfa numarası geçersiz.')
+    }
+    return readComicPage(
+      authorizedPath,
+      extension === 'cbz' ? 'zip' : 'rar',
+      rawPageIndex,
+      requireToolPath('7z', getToolRuntime())
+    )
+  })
+
   ipcMain.handle('tools:status', async (): Promise<ToolStatusSummary[]> => {
-    const toolIds = ['ffmpeg', 'ffprobe', 'exiftool', '7z'] as const
+    const toolIds = ['ffmpeg', 'ffprobe', 'exiftool', '7z', 'magick'] as const
     const statuses = await Promise.all(toolIds.map((id) => getToolStatus(id, getToolRuntime())))
     return statuses.map(({ id, name, installed, version, error }) => ({
       id,
@@ -391,31 +434,105 @@ app.whenReady().then(() => {
     }
   })
 
-  ipcMain.handle('conversion:image', async (event, path: unknown, rawJobId: unknown) => {
-    const authorizedPath = requireAuthorizedPath(path)
-    const extension = extname(authorizedPath).slice(1).toLowerCase()
-    if (!convertibleImageExtensions.has(extension)) {
-      throw new TypeError('Bu görsel biçimi FFmpeg dönüştürmesi için desteklenmiyor.')
-    }
-    const jobId = validateJobId(rawJobId)
-    const job = startConversion(event.sender, jobId)
-    try {
-      const converted = await convertImageFile(authorizedPath, {
-        cache: getConversionCache(),
-        binaryPath: requireToolPath('ffmpeg', getToolRuntime()),
-        signal: job.controller.signal,
-        onProgress: (percent) => reportConversionProgress(event.sender, jobId, percent)
-      })
-      const info = await stat(converted.path)
-      if (info.size > MAX_CONVERTED_IMAGE_BYTES) {
-        throw new RangeError('Dönüştürülen görsel 100 MB renderer sınırını aşıyor.')
+  ipcMain.handle(
+    'conversion:image',
+    async (event, path: unknown, rawPageIndex: unknown, rawJobId: unknown) => {
+      const authorizedPath = requireAuthorizedPath(path)
+      const extension = extname(authorizedPath).slice(1).toLowerCase()
+      if (!imageMagickExtensions.has(extension) && !convertibleImageExtensions.has(extension)) {
+        throw new TypeError('Bu görsel biçimi için dönüştürme desteklenmiyor.')
       }
-      return new Uint8Array(await readFile(converted.path))
-    } finally {
-      activeConversions.delete(jobId)
-      job.finish()
+      if (
+        typeof rawPageIndex !== 'number' ||
+        !Number.isSafeInteger(rawPageIndex) ||
+        rawPageIndex < 0 ||
+        rawPageIndex >= 100
+      ) {
+        throw new TypeError('Görsel sayfa numarası geçersiz.')
+      }
+      const pageIndex = rawPageIndex
+      const jobId = validateJobId(rawJobId)
+      const job = startConversion(event.sender, jobId)
+      try {
+        reportConversionProgress(event.sender, jobId, 0)
+        if (rawImageExtensions.has(extension) && pageIndex === 0) {
+          const preview = await extractRawEmbeddedPreview(
+            authorizedPath,
+            requireToolPath('exiftool', getToolRuntime()),
+            job.controller.signal
+          )
+          if (preview) {
+            reportConversionProgress(event.sender, jobId, 100)
+            return {
+              content: preview.content,
+              pageCount: 1,
+              pageIndex: 0,
+              mimeType: 'image/jpeg' as const,
+              previewSource: 'embedded' as const
+            }
+          }
+        }
+
+        const runtime = getToolRuntime()
+        if (resolveToolPath('magick', runtime) && imageMagickExtensions.has(extension)) {
+          try {
+            const converted = await convertImageMagickFile(authorizedPath, pageIndex, {
+              cache: getConversionCache(),
+              runtime,
+              signal: job.controller.signal
+            })
+            const info = await stat(converted.path)
+            if (info.size > MAX_CONVERTED_IMAGE_BYTES) {
+              throw new RangeError('Dönüştürülen görsel 100 MB renderer sınırını aşıyor.')
+            }
+            const content = new Uint8Array(await readFile(converted.path))
+            reportConversionProgress(event.sender, jobId, 100)
+            return {
+              content,
+              pageCount: converted.pageCount,
+              pageIndex: converted.pageIndex,
+              mimeType: 'image/png' as const,
+              previewSource: 'imagemagick' as const
+            }
+          } catch (error) {
+            if (rawImageExtensions.has(extension)) {
+              throw new Error(
+                'Bu RAW formatı için gömülü JPEG önizlemesi bulunamadı ve ImageMagick bu dosyayı çözemedi.',
+                { cause: error }
+              )
+            }
+            throw error
+          }
+        }
+
+        if (rawImageExtensions.has(extension)) {
+          throw new Error(
+            'Bu RAW formatı için önizleme bulunamadı; Hex görünümü ve metadata kullanılabilir.'
+          )
+        }
+        if (!convertibleImageExtensions.has(extension)) {
+          throw new Error('Bu görsel biçimini açmak için ImageMagick bulunamadı.')
+        }
+        if (pageIndex > 0) throw new RangeError('FFmpeg dönüşümünde sayfa gezinme desteklenmiyor.')
+        const converted = await convertImageFile(authorizedPath, {
+          cache: getConversionCache(),
+          binaryPath: requireToolPath('ffmpeg', runtime),
+          signal: job.controller.signal,
+          onProgress: (percent) => reportConversionProgress(event.sender, jobId, percent)
+        })
+        const info = await stat(converted.path)
+        if (info.size > MAX_CONVERTED_IMAGE_BYTES) {
+          throw new RangeError('Dönüştürülen görsel 100 MB renderer sınırını aşıyor.')
+        }
+        const content = new Uint8Array(await readFile(converted.path))
+        reportConversionProgress(event.sender, jobId, 100)
+        return { content, pageCount: 1, pageIndex: 0, mimeType: 'image/png' as const }
+      } finally {
+        activeConversions.delete(jobId)
+        job.finish()
+      }
     }
-  })
+  )
 
   ipcMain.handle('conversion:cancel', async (event, rawJobId: unknown) => {
     const jobId = validateJobId(rawJobId)

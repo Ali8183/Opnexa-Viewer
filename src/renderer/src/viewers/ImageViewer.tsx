@@ -1,13 +1,32 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent, WheelEvent } from 'react'
-import type { FileInfo } from '../../../shared/types'
+import type { FileInfo, ImageConversionResult } from '../../../shared/types'
+
+const rawImageExtensions = new Set([
+  'arw',
+  'cr2',
+  'cr3',
+  'dng',
+  'nef',
+  'orf',
+  'pef',
+  'raf',
+  'rw2',
+  'srw'
+])
 
 export function ImageViewerView({
   file,
-  content
+  content,
+  pageCount = 1,
+  pageIndex = 0,
+  onPageChange
 }: {
   file: FileInfo
   content: Uint8Array
+  pageCount?: number
+  pageIndex?: number
+  onPageChange?: (pageIndex: number) => void
 }): React.JSX.Element {
   const viewport = useRef<HTMLDivElement>(null)
   const image = useRef<HTMLImageElement>(null)
@@ -60,6 +79,29 @@ export function ImageViewerView({
         <button type="button" onClick={fitImage}>
           Sığdır
         </button>
+        {pageCount > 1 && (
+          <>
+            <button
+              type="button"
+              aria-label="Önceki sayfa"
+              disabled={pageIndex <= 0}
+              onClick={() => onPageChange?.(pageIndex - 1)}
+            >
+              Önceki
+            </button>
+            <span>
+              Sayfa {pageIndex + 1}/{pageCount}
+            </span>
+            <button
+              type="button"
+              aria-label="Sonraki sayfa"
+              disabled={pageIndex >= pageCount - 1}
+              onClick={() => onPageChange?.(pageIndex + 1)}
+            >
+              Sonraki
+            </button>
+          </>
+        )}
         <span>
           {dimensions ? `${dimensions.width} × ${dimensions.height} px` : 'Boyut okunuyor…'}
         </span>
@@ -111,12 +153,22 @@ export function ImageViewerView({
   )
 }
 
-export function ImageConversionViewer({ file }: { file: FileInfo }): React.JSX.Element {
+export function ImageConversionViewer({
+  file,
+  onFileInfoChange
+}: {
+  file: FileInfo
+  onFileInfoChange?: (changes: Partial<FileInfo>) => void
+}): React.JSX.Element {
   const [convertedContent, setConvertedContent] = useState<Uint8Array | null>(null)
   const [conversionError, setConversionError] = useState<string | null>(null)
   const [jobId, setJobId] = useState<string | null>(null)
   const [progress, setProgress] = useState(0)
   const [isConverting, setIsConverting] = useState(false)
+  const [pageCount, setPageCount] = useState(1)
+  const [pageIndex, setPageIndex] = useState(0)
+  const [mimeType, setMimeType] = useState<ImageConversionResult['mimeType']>('image/png')
+  const isRaw = rawImageExtensions.has(file.extension.toLowerCase())
 
   useEffect(() => {
     if (!jobId) return
@@ -125,33 +177,64 @@ export function ImageConversionViewer({ file }: { file: FileInfo }): React.JSX.E
     })
   }, [jobId])
 
-  const convertImage = async (): Promise<void> => {
-    const newJobId = window.crypto.randomUUID()
-    setJobId(newJobId)
-    setProgress(0)
-    setIsConverting(true)
-    setConversionError(null)
-    try {
-      setConvertedContent(await window.api.convertImage(file.path, newJobId))
-    } catch (error) {
-      setConversionError(error instanceof Error ? error.message : 'Görsel dönüştürülemedi.')
-    } finally {
-      setIsConverting(false)
-      setJobId(null)
+  const convertImage = useCallback(
+    async (targetPage = 0): Promise<void> => {
+      const newJobId = window.crypto.randomUUID()
+      setJobId(newJobId)
+      setProgress(0)
+      setIsConverting(true)
+      setConversionError(null)
+      try {
+        const result = await window.api.convertImage(file.path, targetPage, newJobId)
+        setConvertedContent(result.content)
+        setPageCount(result.pageCount)
+        setPageIndex(result.pageIndex)
+        setMimeType(result.mimeType)
+        onFileInfoChange?.({ previewSource: result.previewSource })
+      } catch (error) {
+        setConversionError(error instanceof Error ? error.message : 'Görsel dönüştürülemedi.')
+      } finally {
+        setIsConverting(false)
+        setJobId(null)
+      }
+    },
+    [file.path, onFileInfoChange]
+  )
+
+  useEffect(() => {
+    if (!isRaw) return
+    let active = true
+    queueMicrotask(() => {
+      if (active) void convertImage(0)
+    })
+    return () => {
+      active = false
     }
-  }
+  }, [convertImage, isRaw])
 
   const cancelConversion = (): void => {
     if (jobId) void window.api.cancelConversion(jobId)
   }
 
   if (convertedContent) {
-    return <ImageViewerView file={{ ...file, mimeType: 'image/png' }} content={convertedContent} />
+    return (
+      <ImageViewerView
+        file={{ ...file, mimeType }}
+        content={convertedContent}
+        pageCount={pageCount}
+        pageIndex={pageIndex}
+        onPageChange={(targetPage) => void convertImage(targetPage)}
+      />
+    )
   }
 
   return (
     <section className="file-viewer image-conversion-viewer">
-      <p>Bu görsel biçimi doğrudan açılamıyor. FFmpeg ile PNG’ye dönüştürmeyi deneyin.</p>
+      <p>
+        {isRaw
+          ? 'RAW dosyasındaki gömülü JPEG önizlemesi aranıyor.'
+          : 'Bu görsel biçimi doğrudan açılamıyor. ImageMagick ile PNG’ye dönüştürmeyi deneyin.'}
+      </p>
       {conversionError && (
         <p className="conversion-error" role="alert">
           {conversionError}
@@ -165,7 +248,7 @@ export function ImageConversionViewer({ file }: { file: FileInfo }): React.JSX.E
           </button>
         </div>
       ) : (
-        <button type="button" onClick={() => void convertImage()}>
+        <button type="button" onClick={() => void convertImage(pageIndex)}>
           PNG’ye dönüştür
         </button>
       )}

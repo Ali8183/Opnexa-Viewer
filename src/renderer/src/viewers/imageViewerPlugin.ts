@@ -1,5 +1,5 @@
 import { createElement } from 'react'
-import type { FileInfo, Viewer } from '../../../shared/types'
+import type { FileInfo, Viewer, ViewerRenderContext } from '../../../shared/types'
 import { ImageConversionViewer, ImageViewerView } from './ImageViewer'
 
 const imageExtensions = new Set([
@@ -12,6 +12,13 @@ const imageExtensions = new Set([
   'ico',
   'svg',
   'avif',
+  'dib',
+  'j2k',
+  'jng',
+  'jp2',
+  'jpf',
+  'jpx',
+  'mng',
   'tif',
   'tiff',
   'heic',
@@ -21,6 +28,21 @@ const imageExtensions = new Set([
   'dng',
   'tga',
   'exr',
+  'hdr',
+  'dds',
+  'pcx',
+  'xcf',
+  'eps',
+  'ai',
+  'cr3',
+  'raf',
+  'pef',
+  'srw',
+  'ras',
+  'sgi',
+  'xbm',
+  'xpm',
+  'pfm',
   'cr2',
   'nef',
   'arw',
@@ -35,8 +57,29 @@ const conversionExtensions = new Set([
   'jxl',
   'psd',
   'dng',
+  'hdr',
+  'dds',
   'tga',
   'exr',
+  'pcx',
+  'xcf',
+  'j2k',
+  'jng',
+  'jp2',
+  'jpf',
+  'jpx',
+  'mng',
+  'ras',
+  'sgi',
+  'xbm',
+  'xpm',
+  'pfm',
+  'eps',
+  'ai',
+  'cr3',
+  'raf',
+  'pef',
+  'srw',
   'cr2',
   'nef',
   'arw',
@@ -56,10 +99,13 @@ export const ImageViewer: Viewer = {
     return imageExtensions.has(file.extension.toLowerCase()) ? EXTENSION_SCORE : 0
   },
   maxBytes: (file) => (conversionExtensions.has(file.extension.toLowerCase()) ? 0 : file.size),
-  render(file: FileInfo, content) {
+  render(file: FileInfo, content, context?: ViewerRenderContext) {
     if (!(content instanceof Uint8Array)) return null
     if (conversionExtensions.has(file.extension.toLowerCase()) && content.length === 0) {
-      return createElement(ImageConversionViewer, { file })
+      return createElement(ImageConversionViewer, {
+        file,
+        onFileInfoChange: context?.updateFileInfo
+      })
     }
     return createElement(ImageViewerView, { file, content })
   }

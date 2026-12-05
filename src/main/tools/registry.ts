@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { isAbsolute, join, normalize, sep } from 'node:path'
 import { runExecutable } from './run'
 
-export type ToolId = 'ffmpeg' | 'ffprobe' | 'exiftool' | '7z'
+export type ToolId = 'ffmpeg' | 'ffprobe' | 'exiftool' | '7z' | 'magick'
 
 export interface ToolDefinition {
   id: ToolId
@@ -16,6 +16,8 @@ export interface ToolRuntime {
   isPackaged?: boolean
   resourcesPath?: string
   projectRoot?: string
+  platform?: NodeJS.Platform
+  arch?: string
   packageBinaryPaths?: Partial<Record<ToolId, string | null>>
   fileExists?: (path: string) => boolean
 }
@@ -60,12 +62,25 @@ export const toolRegistry: Readonly<Record<ToolId, ToolDefinition>> = {
     name: '7-Zip',
     packageName: '7zip-bin',
     versionArgs: ['i']
+  },
+  magick: {
+    id: 'magick',
+    name: 'ImageMagick',
+    packageName: 'ImageMagick portable (Windows x64)',
+    versionArgs: ['-version']
   }
 }
 
 function getPackageBinaryPath(id: ToolId, runtime: ToolRuntime): string | null {
   const override = runtime.packageBinaryPaths?.[id]
   if (override !== undefined) return override
+  if (id === 'magick') {
+    const root = runtime.isPackaged ? runtime.resourcesPath : runtime.projectRoot
+    if (!root) return null
+    return runtime.isPackaged
+      ? join(root, 'bin', 'imagemagick', 'magick.exe')
+      : join(root, 'resources', 'bin', 'imagemagick', 'magick.exe')
+  }
 
   const packageRoot = runtime.isPackaged
     ? join(runtime.resourcesPath ?? '', 'app.asar')
@@ -114,12 +129,27 @@ export function resolvePackagedBinaryPath(
 }
 
 export function resolveToolPath(id: ToolId, runtime: ToolRuntime = {}): string | null {
+  if (
+    id === 'magick' &&
+    runtime.packageBinaryPaths?.magick === undefined &&
+    (runtime.platform ?? process.platform) !== 'win32'
+  ) {
+    return null
+  }
+  if (
+    id === 'magick' &&
+    runtime.packageBinaryPaths?.magick === undefined &&
+    (runtime.arch ?? process.arch) !== 'x64'
+  ) {
+    return null
+  }
   const binaryPath = getPackageBinaryPath(id, runtime)
   if (!binaryPath) return null
 
-  const resolvedPath = runtime.isPackaged
-    ? resolvePackagedBinaryPath(binaryPath, runtime.resourcesPath ?? '')
-    : binaryPath
+  const resolvedPath =
+    runtime.isPackaged && id !== 'magick'
+      ? resolvePackagedBinaryPath(binaryPath, runtime.resourcesPath ?? '')
+      : binaryPath
   if (!resolvedPath) return null
   return (runtime.fileExists ?? existsSync)(resolvedPath) ? resolvedPath : null
 }
@@ -150,14 +180,14 @@ export async function getToolStatus(id: ToolId, runtime: ToolRuntime = {}): Prom
       maxOutputBytes: 1024 * 1024
     })
     const version = `${result.stdout}\n${result.stderr}`.match(
-      /(?:ffmpeg|ffprobe) version\s+([^\s]+)|7-Zip\s+([^\s]+)|^\s*([0-9]+(?:\.[0-9]+)+)/im
+      /(?:ffmpeg|ffprobe) version\s+([^\s]+)|7-Zip\s+([^\s]+)|ImageMagick\s+([^\s]+)|^\s*([0-9]+(?:\.[0-9]+)+)/im
     )
     return {
       id,
       name: definition.name,
       installed: true,
       path,
-      version: version?.[1] ?? version?.[2] ?? version?.[3] ?? 'bilinmiyor'
+      version: version?.[1] ?? version?.[2] ?? version?.[3] ?? version?.[4] ?? 'bilinmiyor'
     }
   } catch (error) {
     return {

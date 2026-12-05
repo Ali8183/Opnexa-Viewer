@@ -33,19 +33,30 @@
   dosya yolları için birim testleri.
 - FFmpeg AVI dönüştürme, TIFF önizleme ve ExifTool metadata akışı için Electron
   E2E senaryoları.
+- SHA-256 doğrulamalı Windows x64 portable ImageMagick ve kısıtlayıcı policy.xml.
+- ImageMagick ile özel görsel dönüşümü, sayfa sayımı ve çok sayfalı TIFF gezinme.
+- ExifTool gömülü JPEG önizleme seçimi ve RAW hata/fallback akışı.
+- FontViewer: TTF/OTF/WOFF/WOFF2/TTC metadata, glifler ve bellek içi önizleme.
+- EbookViewer: EPUB/MOBI/AZW3/FB2 ve CBZ/CBR içerikleri; EPUB sandbox ve ağ
+  kısıtlamaları.
+- ImageMagick güvenlik, çok sayfalı dönüşüm, RAW seçimi, font/ebook parser ve
+  Electron E2E testleri.
 
 ## Sırada
 
-- ImageMagick entegrasyonu ve RAW araçlarıyla FFmpeg'in desteklemediği HEIC,
-  HEIF, JPEG XL, TGA ve kamera RAW/DNG görsellerini açma.
 - LibreOffice ile ofis belgelerini dönüştürme/önizleme.
 - Diğer formatlar için yeni viewer eklentileri ve HexViewer metin dizeleri.
 
 ## Bilinen sorunlar
 
-- FFmpeg'in codec ve format kapsamı paketlenen binary build'ine bağlıdır;
-  TIFF, PSD ve OpenEXR decoder'ları doğrulanmıştır, diğer görsel formatları için
-  build'e göre dönüştürme başarısız olabilir.
+- ImageMagick portable binary'si Windows x64'e özeldir ve kurulu pakette
+  yaklaşık 250.63 MiB yer kaplar; diğer platformlarda araç bulunamadı durumu
+  korunur.
+- EPS/AI için Ghostscript yoktur. RAW dosyalarının tamamında gömülü JPEG
+  önizlemesi bulunmaz; ImageMagick'in RAW delegate'i de her kamera modelini
+  desteklemeyebilir.
+- MOBI/AZW3 desteği parser'ın sağladığı metin/içindekilerle sınırlıdır; biçim
+  özellikleri veya DRM korumalı dosyalar desteklenmez.
 - Ses/video yerel oynatma desteği Electron/Chromium build'ine ve medya codec'ine
   bağlıdır; desteklenmeyen türlerde FFmpeg dönüştürmesi sunulur.
 - HexViewer içinde dosya metin dizelerinin çıkarımı henüz eklenmedi.

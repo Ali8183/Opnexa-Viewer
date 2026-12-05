@@ -27,6 +27,8 @@ beforeEach(() => {
     readFile: vi.fn(),
     readTextFile: vi.fn(),
     listArchive: vi.fn(),
+    openEbook: vi.fn(),
+    readComicPage: vi.fn(),
     convertMedia: vi.fn().mockResolvedValue({
       mediaUrl: 'app-file://converted-token/media',
       outputFormat: 'mp3'

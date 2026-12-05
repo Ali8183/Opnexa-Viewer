@@ -1,12 +1,48 @@
 import { createReadStream } from 'node:fs'
 import { createGunzip } from 'node:zlib'
 import { spawn } from 'node:child_process'
+import { extname } from 'node:path'
 import { path7za } from '7zip-bin'
 import tar from 'tar-stream'
 import yauzl from 'yauzl'
 import type { ArchiveEntry, ArchiveListing } from '../shared/types'
+import { runBinaryExecutable } from './tools/run'
 
 export const MAX_ARCHIVE_ENTRIES = 10_000
+export const MAX_COMIC_PAGE_BYTES = 50 * 1024 * 1024
+const comicImageExtensions = new Set(['avif', 'bmp', 'gif', 'jpeg', 'jpg', 'png', 'webp'])
+
+export function getComicImageEntries(listing: ArchiveListing): ArchiveEntry[] {
+  return listing.entries.filter(
+    (entry) =>
+      !entry.isDirectory && comicImageExtensions.has(extname(entry.name).slice(1).toLowerCase())
+  )
+}
+
+export async function readComicPage(
+  path: string,
+  archiveFormat: 'zip' | 'rar',
+  pageIndex: number,
+  binaryPath = path7za
+): Promise<{ content: Uint8Array; name: string }> {
+  if (!Number.isSafeInteger(pageIndex) || pageIndex < 0 || pageIndex >= MAX_ARCHIVE_ENTRIES) {
+    throw new RangeError('Çizgi roman sayfa numarası geçersiz.')
+  }
+  const listing = await listArchiveEntries(path, archiveFormat)
+  const pages = getComicImageEntries(listing)
+  const page = pages[pageIndex]
+  if (!page) throw new RangeError('Çizgi roman sayfası bulunamadı.')
+  if (page.size > MAX_COMIC_PAGE_BYTES) {
+    throw new RangeError('Çizgi roman görseli 50 MB sınırını aşıyor.')
+  }
+  const { stdout } = await runBinaryExecutable(
+    binaryPath,
+    ['x', '-so', '-y', '--', path, page.name],
+    { timeoutMs: 60_000, maxOutputBytes: MAX_COMIC_PAGE_BYTES }
+  )
+  if (stdout.length === 0) throw new Error('Çizgi roman sayfası boş.')
+  return { content: new Uint8Array(stdout), name: page.name }
+}
 
 function isDirectoryName(name: string): boolean {
   return name.endsWith('/') || name.endsWith('\\')

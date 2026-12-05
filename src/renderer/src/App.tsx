@@ -1,9 +1,16 @@
-import { useRef, useState } from 'react'
-import type { ArchiveListing, FileInfo, MetadataGroup, Viewer } from '../../shared/types'
+import { useCallback, useRef, useState } from 'react'
+import type {
+  ArchiveListing,
+  ComicBook,
+  EbookDocument,
+  FileInfo,
+  MetadataGroup,
+  Viewer
+} from '../../shared/types'
 import { getViewer } from './viewers/registry'
 import { HexViewer } from './viewers/HexViewer'
 
-type ViewerContent = Uint8Array | string | ArchiveListing
+type ViewerContent = Uint8Array | string | ArchiveListing | EbookDocument | ComicBook
 
 function formatFileSize(size: number): string {
   if (size < 1024) return `${size} B`
@@ -25,6 +32,9 @@ function App(): React.JSX.Element {
   const [metadataSearch, setMetadataSearch] = useState('')
   const dragDepth = useRef(0)
   const metadataRequestId = useRef(0)
+  const updateFileInfo = useCallback((changes: Partial<FileInfo>) => {
+    setFileInfo((current) => (current ? { ...current, ...changes } : current))
+  }, [])
 
   const displayFile = async (loadFileInfo: () => Promise<FileInfo | null>): Promise<void> => {
     setError(null)
@@ -39,15 +49,17 @@ function App(): React.JSX.Element {
           ? new Uint8Array()
           : selectedViewer?.id === 'archive'
             ? await window.api.listArchive(selectedFile.path)
-            : selectedViewer?.id === 'text'
-              ? await window.api.readTextFile(
-                  selectedFile.path,
-                  selectedViewer.maxBytes(selectedFile)
-                )
-              : await window.api.readFile(
-                  selectedFile.path,
-                  selectedViewer?.maxBytes(selectedFile) ?? 64 * 1024
-                )
+            : selectedViewer?.id === 'ebook'
+              ? await window.api.openEbook(selectedFile.path)
+              : selectedViewer?.id === 'text'
+                ? await window.api.readTextFile(
+                    selectedFile.path,
+                    selectedViewer.maxBytes(selectedFile)
+                  )
+                : await window.api.readFile(
+                    selectedFile.path,
+                    selectedViewer?.maxBytes(selectedFile) ?? 64 * 1024
+                  )
       setFileInfo(selectedFile)
       setContent(fileContent)
       setForceHex(false)
@@ -174,6 +186,8 @@ function App(): React.JSX.Element {
           <span>{formatFileSize(fileInfo.size)}</span>
           <span>Format: {fileInfo.detectedFormat ?? 'unknown'}</span>
           <span>MIME: {fileInfo.mimeType ?? 'unknown'}</span>
+          {fileInfo.previewSource === 'embedded' && <span>Önizleme: ExifTool gömülü JPEG</span>}
+          {fileInfo.previewSource === 'imagemagick' && <span>Önizleme: ImageMagick</span>}
           <span>Görüntüleyici: {viewer.displayName}</span>
           {viewer.id !== 'hex' && (
             <button type="button" onClick={() => void openAsHex()}>
@@ -187,7 +201,9 @@ function App(): React.JSX.Element {
       )}
       {viewer && fileInfo && content ? (
         <div className={`viewer-layout${metadataOpen ? ' metadata-open' : ''}`}>
-          <div className="viewer-content">{viewer.render(fileInfo, content)}</div>
+          <div className="viewer-content">
+            {viewer.render(fileInfo, content, { updateFileInfo })}
+          </div>
           {metadataOpen && (
             <aside className="metadata-panel" aria-label="Dosya Hakkında">
               <div className="metadata-heading">

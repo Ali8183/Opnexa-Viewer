@@ -11,8 +11,10 @@ binary ve codec yapılandırmasının lisans yükümlülükleri ayrıca incelenm
 | `ffprobe-static` / FFprobe     | npm paketi `MIT`; binary FFmpeg yapılandırmasına bağlı  | Paket binary'si FFmpeg projesinden üretilmiştir. Bu ortamda `--enable-gpl` etkin olan bir build doğrulandı; FFmpeg lisans notu geçerlidir.                                                                                                                                                                                                                                                                                                                |
 | `exiftool-vendored` / ExifTool | npm wrapper `MIT`; ExifTool dual-license                | ExifTool, Artistic License veya GPL koşullarıyla sunulur. `exiftool-vendored.exe` dağıtım paketinin lisans bildirimini de koruyun. Metadata yalnızca yerel dosya üzerinde işlenir.                                                                                                                                                                                                                                                                        |
 | `7zip-bin` / 7-Zip             | npm paketi `MIT`; 7-Zip bileşenleri `LGPL-2.1-or-later` | 7-Zip kaynak lisansı ve unRAR kısıtlamaları için upstream bildirimlerini kontrol edin.                                                                                                                                                                                                                                                                                                                                                                    |
+| ImageMagick portable 7.1.2-36  | ImageMagick License                                  | Windows x64 Q16-HDRI portable arşivi resmi ImageMagick GitHub release'inden SHA-256 (`e7c705840e2d989eb9fdbd5c2ac87c5b7a9f95b97daee1a1e6e66aa152548ae5`) doğrulanarak `npm run fetch-tools` ile indirilir. Hazırlanan dosyalar yaklaşık 250.63 MiB'dir ve git'e eklenmez. `LICENSE.txt` ve `NOTICE.txt` dağıtımda korunmalı, ImageMagick Studio LLC'ye atıf yapılmalıdır. Birlikte derlenmiş codec/delegate bağımlılıklarının lisans koşulları da dağıtım öncesinde ayrıca incelenmelidir. |
 
 Paketlerin lisans metinleri geliştirme kurulumunda `node_modules/<paket>/`
-altındadır. Paketlenmiş binary'ler `resources/app.asar.unpacked/node_modules/`
-altında tutulur; üretim dağıtımında lisans metinlerinin de kullanıcıya
-ulaştığından emin olun.
+altındadır. Paketlenmiş npm binary'leri
+`resources/app.asar.unpacked/node_modules/` altında, ImageMagick ise
+`resources/bin/imagemagick/` altında tutulur; üretim dağıtımında ilgili lisans
+metinlerinin kullanıcıya ulaştığından emin olun.

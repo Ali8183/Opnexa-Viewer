@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -8,10 +8,13 @@ import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { strToU8, zipSync } from 'fflate'
 import { PNG } from 'pngjs'
 import { runExecutable } from '../src/main/tools/run'
+import { getImageMagickEnvironment, getImagePageCount } from '../src/main/imageMagick'
+import { resolveToolPath } from '../src/main/tools/registry'
 
 const root = resolve('.')
 const screenshots = join(root, 'e2e-screenshots')
 const appRequire = createRequire(join(root, 'package.json'))
+const imageMagickRuntime = { projectRoot: root, platform: 'win32', arch: 'x64' } as const
 let fixtures: Record<string, string>
 let fixtureDirectory: string
 let app: ElectronApplication
@@ -36,6 +39,14 @@ test.beforeAll(async () => {
     }
   }
   paths.png = await writeFixture('sample.png', PNG.sync.write(png))
+  const magickPath = resolveToolPath('magick', imageMagickRuntime)
+  if (!magickPath) throw new Error('ImageMagick Windows x64 fixture is unavailable.')
+  const magickEnvironment = getImageMagickEnvironment(imageMagickRuntime)
+  paths.tga = join(fixtureDirectory, 'sample.tga')
+  await runExecutable(magickPath, ['-size', '128x96', 'xc:purple', paths.tga], {
+    env: magickEnvironment.env,
+    timeoutMs: 30_000
+  })
 
   const pdf = await PDFDocument.create()
   const font = await pdf.embedFont(StandardFonts.Helvetica)
@@ -49,9 +60,42 @@ test.beforeAll(async () => {
     'sample.zip',
     Buffer.from(zipSync({ 'folder/inside.txt': strToU8('Listed without extraction') }))
   )
+  paths.epub = await writeFixture(
+    'book.epub',
+    Buffer.from(
+      zipSync(
+        {
+          mimetype: strToU8('application/epub+zip'),
+          'META-INF/container.xml': strToU8(
+            '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'
+          ),
+          'OEBPS/content.opf': strToU8(
+            '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="book-id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="book-id">test-id</dc:identifier><dc:title>E2E EPUB Book</dc:title><dc:language>en</dc:language></metadata><manifest><item id="nav" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine toc="nav"><itemref idref="chapter"/></spine></package>'
+          ),
+          'OEBPS/toc.ncx': strToU8(
+            '<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head><meta name="dtb:uid" content="test-id"/></head><docTitle><text>E2E EPUB Book</text></docTitle><navMap><navPoint id="nav-1" playOrder="1"><navLabel><text>First Chapter</text></navLabel><content src="chapter.xhtml"/></navPoint></navMap></ncx>'
+          ),
+          'OEBPS/chapter.xhtml': strToU8(
+            '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body><h1>First chapter</h1><p>E2E offline EPUB content.</p></body></html>'
+          )
+        },
+        { level: 0 }
+      )
+    )
+  )
+  paths.ttf = await writeFixture(
+    'Türkçe font örneği.ttf',
+    await readFile(
+      join(root, 'node_modules', 'pdfjs-dist', 'standard_fonts', 'LiberationSans-Regular.ttf')
+    )
+  )
   paths.unknown = await writeFixture(
     'unknown.bin',
     Buffer.from([0x00, 0xff, 0x80, 0x02, 0xfe, 0x00, 0x91, 0xc3])
+  )
+  paths.cbz = await writeFixture(
+    'comic.cbz',
+    Buffer.from(zipSync({ 'pages/001.png': new Uint8Array(await readFile(paths.png)) }))
   )
   paths.wav = await writeFixture('sample.wav', createWaveFile())
   const ffmpegPath = appRequire('ffmpeg-static') as string
@@ -77,29 +121,25 @@ test.beforeAll(async () => {
     ],
     { timeoutMs: 30_000 }
   )
-  paths.tiff = await writeFixture('metadata sample.tiff', Buffer.alloc(0))
-  await runExecutable(
-    ffmpegPath,
-    [
-      '-hide_banner',
-      '-loglevel',
-      'error',
-      '-y',
-      '-f',
-      'lavfi',
-      '-i',
-      'testsrc2=size=128x96:rate=1',
-      '-frames:v',
-      '1',
-      '-c:v',
-      'tiff',
-      paths.tiff
-    ],
-    { timeoutMs: 30_000 }
-  )
+  const pageOne = join(fixtureDirectory, 'page-one.png')
+  const pageTwo = join(fixtureDirectory, 'page-two.png')
+  await runExecutable(magickPath, ['-size', '128x96', 'xc:red', pageOne], {
+    env: magickEnvironment.env,
+    timeoutMs: 30_000
+  })
+  await runExecutable(magickPath, ['-size', '128x96', 'xc:blue', pageTwo], {
+    env: magickEnvironment.env,
+    timeoutMs: 30_000
+  })
+  paths.tiff = join(fixtureDirectory, 'metadata sample.tiff')
+  await runExecutable(magickPath, [pageOne, pageTwo, paths.tiff], {
+    env: magickEnvironment.env,
+    timeoutMs: 30_000
+  })
+  expect(await getImagePageCount(paths.tiff, imageMagickRuntime)).toBe(2)
   await runExecutable(
     exifToolPath,
-    ['-overwrite_original', '-Make=E2E Camera', '-Model=E2E Metadata Test', paths.tiff],
+    ['-overwrite_original', '-Make=E2E Camera', '-Model=E2E Metadata Test', paths.png],
     { timeoutMs: 30_000 }
   )
   app = await electron.launch({
@@ -290,16 +330,33 @@ test('FFmpeg converts an AVI with shell metacharacters into a playable MP4', asy
   await capture('converted-avi')
 })
 
-test('TIFF conversion opens in ImageViewer and metadata loads in the details panel', async () => {
+test('TIFF pages render and metadata loads in the details panel', async () => {
   await dropFile(fixtures.tiff, 'tiff', 'ImageViewer')
-  await expect(page.getByText(/FFmpeg ile PNG’ye dönüştürmeyi/)).toBeVisible()
+  await expect(page.getByText(/ImageMagick ile PNG’ye dönüştürmeyi/)).toBeVisible()
+  const magickStatus = await page.evaluate(async () =>
+    (await window.api.getToolStatuses()).find((tool) => tool.id === 'magick')
+  )
+  expect(magickStatus?.installed).toBe(true)
+  const conversionInfo = await page.evaluate(async (path) => {
+    const result = await window.api.convertImage(path, 0, 'tiff-page-count-check')
+    return { pageCount: result.pageCount, pageIndex: result.pageIndex }
+  }, fixtures.tiff)
+  expect(conversionInfo).toEqual({ pageCount: 2, pageIndex: 0 })
   await page.getByRole('button', { name: 'PNG’ye dönüştür' }).click()
   const image = page.locator('.image-viewport img')
   await expect
     .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
     .toBe(128)
-  await capture('converted-tiff')
+  await expect(page.getByText('Sayfa 1/2')).toBeVisible()
+  await capture('converted-tiff-page1')
+  await page.getByRole('button', { name: 'Sonraki sayfa' }).click()
+  await expect(page.getByText('Sayfa 2/2')).toBeVisible()
+  await expect
+    .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
+    .toBe(128)
+  await capture('converted-tiff-page2')
 
+  await dropFile(fixtures.png, 'image-metadata', 'ImageViewer')
   await page.getByRole('button', { name: 'Dosya Hakkında', exact: true }).click()
   const metadataPanel = page.getByRole('complementary', { name: 'Dosya Hakkında' })
   await expect(metadataPanel.getByText('E2E Camera')).toBeVisible()
@@ -307,6 +364,50 @@ test('TIFF conversion opens in ImageViewer and metadata loads in the details pan
   await metadataPanel.getByRole('searchbox').fill('E2E Camera')
   await expect(metadataPanel.getByText('E2E Camera')).toBeVisible()
   await capture('tiff-metadata')
+})
+
+test('ImageMagick converts a TGA image into a visible PNG preview', async () => {
+  await dropFile(fixtures.tga, 'tga', 'ImageViewer')
+  await expect(page.getByText('Format: tga')).toBeVisible()
+  await page.getByRole('button', { name: 'PNG’ye dönüştür' }).click()
+  const image = page.locator('.image-viewport img')
+  await expect
+    .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
+    .toBe(128)
+  await capture('converted-tga')
+})
+
+test('FontViewer parses and renders the open-license Liberation Sans TTF font', async () => {
+  await dropFile(fixtures.ttf, 'font', 'FontViewer')
+  await expect(page.locator('.font-details')).toContainText('Liberation Sans')
+  await expect(page.locator('.font-preview')).toContainText('Çok güzel bir şöför')
+  await expect(page.locator('.font-viewer [role="alert"]')).toHaveCount(0)
+  await expect(page.locator('.font-preview')).toHaveCSS('font-family', /Liberation Sans/)
+  await expect(page.locator('.font-glyph-grid span').first()).toBeVisible()
+  await page.getByRole('textbox', { name: 'Önizleme metni' }).fill('Özel metin ğüşiöç')
+  await expect(page.locator('.font-preview')).toContainText('Özel metin ğüşiöç')
+  await capture('font')
+})
+
+test('EbookViewer opens an EPUB with its table of contents in a sandboxed frame', async () => {
+  await dropFile(fixtures.epub, 'epub', 'EbookViewer')
+  await expect(page.getByRole('heading', { name: 'E2E EPUB Book' })).toBeVisible()
+  const frame = page.locator('.ebook-chapter-frame')
+  await expect(frame).toHaveAttribute('sandbox', '')
+  await expect(frame).toHaveAttribute('srcdoc', /default-src 'none'/)
+  await expect(frame).toHaveAttribute('srcdoc', /E2E offline EPUB content/)
+  await expect(page.getByLabel('İçindekiler')).toBeVisible()
+  await capture('epub')
+})
+
+test('CBZ comics load image pages from the archive without extraction', async () => {
+  await dropFile(fixtures.cbz, 'comic', 'EbookViewer')
+  const image = page.locator('.comic-page')
+  await expect
+    .poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth))
+    .toBe(512)
+  await expect(page.getByText('Sayfa 1/1')).toBeVisible()
+  await capture('comic')
 })
 
 test('archive contents are listed without extracting files', async () => {

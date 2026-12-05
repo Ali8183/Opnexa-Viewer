@@ -102,6 +102,19 @@ describe('format detection', () => {
     expect(file.mimeType).toBe('image/png')
   })
 
+  it('uses the TGA extension when its header collides with the weak CUR signature', async () => {
+    const tga = new Uint8Array(18)
+    tga[2] = 2
+    tga[12] = 128
+    tga[14] = 96
+    tga[16] = 24
+    const file = await detectFile(await writeFixture('sample.tga', tga))
+
+    expect(file.detectedFormat).toBe('tga')
+    expect(file.mimeType).toBe('image/x-tga')
+    expect(file.detectionSource).toBe('extension')
+  })
+
   it('preserves Turkish characters in the file name', async () => {
     const file = await detectFile(await writeFixture('çalışma notu.txt', fixtures.turkishText))
     expect(file.name).toBe('çalışma notu.txt')

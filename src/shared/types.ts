@@ -9,6 +9,7 @@ export interface FileInfo {
   detectedFormat?: string
   detectionSource?: 'magic' | 'extension' | 'content' | 'unknown'
   mediaUrl?: string
+  previewSource?: 'embedded' | 'imagemagick'
 }
 
 export interface ArchiveEntry {
@@ -20,6 +21,31 @@ export interface ArchiveEntry {
 
 export interface ArchiveListing {
   entries: ArchiveEntry[]
+  truncated: boolean
+}
+
+export interface EbookChapter {
+  id: string
+  title: string
+  html: string
+}
+
+export interface EbookDocument {
+  kind: 'ebook'
+  title: string
+  chapters: EbookChapter[]
+  tableOfContents: string[]
+  truncated: boolean
+}
+
+export interface ComicPage {
+  index: number
+  name: string
+}
+
+export interface ComicBook {
+  kind: 'comic'
+  pages: ComicPage[]
   truncated: boolean
 }
 
@@ -59,7 +85,15 @@ export interface ConvertedMedia {
   outputFormat: 'mp3' | 'mp4'
 }
 
-export type ToolId = 'ffmpeg' | 'ffprobe' | 'exiftool' | '7z'
+export interface ImageConversionResult {
+  content: Uint8Array
+  pageCount: number
+  pageIndex: number
+  mimeType: 'image/png' | 'image/jpeg'
+  previewSource?: 'embedded' | 'imagemagick'
+}
+
+export type ToolId = 'ffmpeg' | 'ffprobe' | 'exiftool' | '7z' | 'magick'
 
 export interface ToolStatusSummary {
   id: ToolId
@@ -69,12 +103,16 @@ export interface ToolStatusSummary {
   error?: string
 }
 
-export type ViewerContent = Uint8Array | string | ArchiveListing
+export type ViewerContent = Uint8Array | string | ArchiveListing | EbookDocument | ComicBook
+
+export interface ViewerRenderContext {
+  updateFileInfo?(changes: Partial<FileInfo>): void
+}
 
 export interface Viewer {
   id: string
   displayName: string
   canHandle(file: FileInfo): number
   maxBytes(file: FileInfo): number
-  render(file: FileInfo, content: ViewerContent): ReactNode
+  render(file: FileInfo, content: ViewerContent, context?: ViewerRenderContext): ReactNode
 }

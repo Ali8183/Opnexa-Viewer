@@ -379,3 +379,85 @@ button:hover {
 .media-conversion button {
   justify-self: start;
 }
+
+.font-details {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 20px;
+  color: var(--ev-c-text-2);
+}
+
+.font-details strong {
+  color: var(--ev-c-text-1);
+  font-size: 20px;
+}
+
+.font-sample-input,
+.ebook-toc {
+  display: grid;
+  gap: 8px;
+  max-width: 720px;
+  margin: 16px 0;
+}
+
+.font-sample-input input,
+.ebook-toc select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--ev-c-gray-2);
+  border-radius: 6px;
+  color: var(--color-text);
+  background: var(--ev-c-black-soft);
+}
+
+.font-preview {
+  overflow: auto;
+  padding: 16px;
+  border: 1px solid var(--ev-c-gray-2);
+  border-radius: 6px;
+}
+
+.font-preview p {
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+
+.font-glyph-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 4px;
+  margin-top: 16px;
+}
+
+.font-glyph-grid span {
+  display: grid;
+  min-height: 44px;
+  place-items: center;
+  border: 1px solid var(--ev-c-gray-2);
+  font-size: 24px;
+}
+
+.ebook-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.ebook-chapter-frame {
+  width: 100%;
+  height: calc(100vh - 300px);
+  min-height: 420px;
+  border: 1px solid var(--ev-c-gray-2);
+  background: #fff;
+}
+
+.comic-page {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 260px);
+  margin: 16px auto;
+  object-fit: contain;
+}

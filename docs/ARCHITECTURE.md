@@ -81,10 +81,31 @@ H.264/AAC MP4, ses çıktısını MP3, desteklenen özel görselleri PNG yapar;
 FFprobe süre, akış, codec, çözünürlük ve bitrate bilgisini sağlar.
 
 FFmpeg'in kullanılabilir formatları dağıtılan binary yapılandırmasına bağlıdır.
-Bu projede doğrulanan Windows binary'sinde TIFF, PSD ve OpenEXR decoder'ları
-bulunur; HEIC/HEIF, JPEG XL, TGA ve kamera RAW/DNG decoder'ları bulunmaz.
-Desteklenmeyen görsel formatları açıkça hata verir; sonraki genişletme
-ImageMagick/RAW araç entegrasyonudur. Binary lisans ayrıntıları için
+Chromium'un açamadığı görseller için ImageMagick 7.1.2-36'nın Windows x64
+portable Q16-HDRI build'i SHA-256 doğrulamalı `npm run fetch-tools` komutuyla
+`resources/bin/imagemagick/` altına hazırlanır. Hazır binary ve yardımcı
+dosyalar yaklaşık 250.63 MiB yer kaplar; git'e eklenmez, Windows x64 dağıtımına
+`resources/` altından alınır. `resources/imagemagick-policy/policy.xml` MVG,
+MSL, URL/HTTPS, EPHEMERAL, TEXT, LABEL ve `@` dosya okumayı engeller; bellek,
+disk, süre ve thread sınırları da dönüştürme komutuna uygulanır. EPS/AI için
+Ghostscript paketlenmediğinden bunlara önizleme sağlanmaz.
+
+RAW dosyalarında önce ExifTool ile `PreviewImage`, `JpgFromRaw` veya
+`ThumbnailImage` JPEG'i çıkarılır. Bu bulunmazsa ImageMagick denenir; ikisi de
+başarısızsa uygulama açık hata gösterir ve HexViewer/metadata kullanılabilir.
+Bilgi çubuğu önizlemenin gömülü JPEG'den geldiğini belirtir.
+
+FontViewer TTF, OTF, WOFF, WOFF2 ve TTC dosyalarını opentype.js/fontkit ile
+inceler; örnek yazıyı bellekteki `FontFace` ile gösterir, sistemi değiştirmez.
+EbookViewer EPUB, MOBI, AZW3 ve FB2 metinlerini bölüm bölüm açar; CBZ/CBR
+sayfalarını mevcut arşiv altyapısından çıkarma yapmadan okur. EPUB içeriği
+izinli etiketlerle yeniden kurulur, sandbox'lı iframe içinde ve ağ erişimi
+kapalı olarak gösterilir.
+
+ImageMagick'in bu portable build'inde AVIF, BMP varyantları, DNG, EXR, HEIC,
+HEIF, JPEG XL, PCX, PSD, TGA, TIFF, WebP ve XCF decoder'ları doğrulanmıştır.
+Format desteği dosyanın codec/delegate gereksinimlerine bağlıdır; tekil dosya
+okunamazsa uygulama bunu hata olarak bildirir. Binary lisans ayrıntıları için
 [THIRD_PARTY_LICENSES.md](./THIRD_PARTY_LICENSES.md) belgesine bakın.
 
 Metadata, kullanıcı “Dosya Hakkında” panelini açtığında ExifTool ile ana
@@ -95,5 +116,7 @@ gönderilmez.
 
 - Sıfırdan parser yazmak yerine hazır kütüphaneler ve araçlar kullanılır.
 - Yan araçlar: FFmpeg, ImageMagick, LibreOffice, 7-Zip ve ExifTool.
+- ImageMagick portable binary'si yalnızca Windows x64 için resmi upstream
+  arşivinden indirilir; SHA-256 doğrulanır ve güvenli policy ile çalıştırılır.
 - Yeni bir format desteği, `src/renderer/src/viewers/` altında yeni bir viewer
   dosyası eklenerek sağlanır; çekirdek kodun değiştirilmesi hedeflenmez.

@@ -4,7 +4,10 @@ import type {
   ArchiveListing,
   ConversionProgress,
   ConvertedMedia,
+  EbookDocument,
+  ComicBook,
   FileInfo,
+  ImageConversionResult,
   MediaProbeInfo,
   MetadataGroup,
   ToolStatusSummary
@@ -21,10 +24,17 @@ const api = {
   readTextFile: (path: string, maxBytes: number): Promise<string> =>
     ipcRenderer.invoke('file:readText', path, maxBytes),
   listArchive: (path: string): Promise<ArchiveListing> => ipcRenderer.invoke('archive:list', path),
+  openEbook: (path: string): Promise<EbookDocument | ComicBook> =>
+    ipcRenderer.invoke('ebook:open', path),
+  readComicPage: (
+    path: string,
+    pageIndex: number
+  ): Promise<{ content: Uint8Array; name: string }> =>
+    ipcRenderer.invoke('archive:readComicPage', path, pageIndex),
   convertMedia: (path: string, jobId: string): Promise<ConvertedMedia> =>
     ipcRenderer.invoke('conversion:media', path, jobId),
-  convertImage: (path: string, jobId: string): Promise<Uint8Array> =>
-    ipcRenderer.invoke('conversion:image', path, jobId),
+  convertImage: (path: string, pageIndex: number, jobId: string): Promise<ImageConversionResult> =>
+    ipcRenderer.invoke('conversion:image', path, pageIndex, jobId),
   cancelConversion: (jobId: string): Promise<void> =>
     ipcRenderer.invoke('conversion:cancel', jobId),
   onConversionProgress: (callback: (progress: ConversionProgress) => void): (() => void) => {

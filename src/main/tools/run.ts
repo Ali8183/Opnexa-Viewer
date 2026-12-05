@@ -5,6 +5,7 @@ export interface RunOptions {
   maxOutputBytes?: number
   signal?: AbortSignal
   onStdout?: (chunk: string) => void
+  env?: NodeJS.ProcessEnv
 }
 
 export interface RunResult {
@@ -17,6 +18,11 @@ export class OutputLimitError extends Error {
     super(`Araç çıktısı ${limit} bayt sınırını aştı.`)
     this.name = 'OutputLimitError'
   }
+}
+
+export interface BinaryRunResult {
+  stdout: Buffer
+  stderr: string
 }
 
 export function runExecutable(
@@ -53,7 +59,8 @@ export function runExecutable(
         encoding: 'utf8',
         timeout: timeoutMs,
         maxBuffer: maxOutputBytes,
-        signal: options.signal
+        signal: options.signal,
+        env: options.env ? { ...process.env, ...options.env } : undefined
       },
       (error, stdout, stderr) => {
         if (outputExceeded || error?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
@@ -76,5 +83,56 @@ export function runExecutable(
     child.stdout?.on('data', enforceLimit)
     child.stderr?.on('data', enforceLimit)
     if (options.onStdout) child.stdout?.on('data', options.onStdout)
+  })
+}
+
+export function runBinaryExecutable(
+  binaryPath: string,
+  args: readonly string[],
+  options: Omit<RunOptions, 'onStdout' | 'env'> & { env?: NodeJS.ProcessEnv } = {}
+): Promise<BinaryRunResult> {
+  const timeoutMs = options.timeoutMs ?? 60_000
+  const maxOutputBytes = options.maxOutputBytes ?? 10 * 1024 * 1024
+  if (!binaryPath || !Array.isArray(args) || args.some((arg) => typeof arg !== 'string')) {
+    return Promise.reject(new TypeError('Araç yolu veya argümanları geçersiz.'))
+  }
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
+    return Promise.reject(new RangeError('Araç zaman aşımı pozitif bir tam sayı olmalıdır.'))
+  }
+  if (!Number.isSafeInteger(maxOutputBytes) || maxOutputBytes <= 0) {
+    return Promise.reject(new RangeError('Araç çıktı sınırı pozitif bir tam sayı olmalıdır.'))
+  }
+  if (options.signal?.aborted) {
+    return Promise.reject(
+      options.signal.reason ?? new DOMException('İşlem iptal edildi.', 'AbortError')
+    )
+  }
+
+  return new Promise((resolve, reject) => {
+    execFile(
+      binaryPath,
+      [...args],
+      {
+        shell: false,
+        windowsHide: true,
+        encoding: 'buffer',
+        timeout: timeoutMs,
+        maxBuffer: maxOutputBytes,
+        signal: options.signal,
+        env: options.env ? { ...process.env, ...options.env } : undefined
+      },
+      (error, stdout, stderr) => {
+        if (error?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+          reject(new OutputLimitError(maxOutputBytes))
+        } else if (error) {
+          reject(error)
+        } else {
+          resolve({
+            stdout: Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout),
+            stderr: Buffer.isBuffer(stderr) ? stderr.toString('utf8') : stderr
+          })
+        }
+      }
+    )
   })
 }

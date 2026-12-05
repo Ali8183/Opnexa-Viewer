@@ -5,6 +5,8 @@ import { TextViewer } from './textViewerPlugin'
 import { PdfViewer } from './pdfViewerPlugin'
 import { MediaViewer } from './mediaViewerPlugin'
 import { ArchiveViewer } from './archiveViewerPlugin'
+import { FontViewer } from './fontViewerPlugin'
+import { EbookViewer } from './ebookViewerPlugin'
 
 export interface ViewerRegistry {
   registerViewer(viewer: Viewer): void
@@ -46,5 +48,7 @@ registerViewer(ImageViewer)
 registerViewer(TextViewer)
 registerViewer(PdfViewer)
 registerViewer(MediaViewer)
+registerViewer(FontViewer)
+registerViewer(EbookViewer)
 registerViewer(ArchiveViewer)
 registerViewer(HexViewer)

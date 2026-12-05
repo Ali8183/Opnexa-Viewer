@@ -12,7 +12,13 @@ afterEach(async () => {
 
 describe('sidecar tool registry', () => {
   it('registers all required tools with version commands', () => {
-    expect(Object.keys(toolRegistry).sort()).toEqual(['7z', 'exiftool', 'ffmpeg', 'ffprobe'])
+    expect(Object.keys(toolRegistry).sort()).toEqual([
+      '7z',
+      'exiftool',
+      'ffmpeg',
+      'ffprobe',
+      'magick'
+    ])
     expect(toolRegistry.ffmpeg.versionArgs).toEqual(['-version'])
     expect(toolRegistry.exiftool.versionArgs).toEqual(['-ver'])
   })
@@ -64,6 +70,23 @@ describe('sidecar tool registry', () => {
         isPackaged: true
       })
     ).toBe(unpackedPath)
+  })
+
+  it('resolves packaged ImageMagick from the resources directory', async () => {
+    tempDirectory = await mkdtemp(join(tmpdir(), 'tool-registry-'))
+    const resourcesPath = join(tempDirectory, 'resources')
+    const binary = join(resourcesPath, 'bin', 'imagemagick', 'magick.exe')
+    await mkdir(join(resourcesPath, 'bin', 'imagemagick'), { recursive: true })
+    await writeFile(binary, 'test')
+
+    expect(
+      resolveToolPath('magick', {
+        resourcesPath,
+        isPackaged: true,
+        platform: 'win32',
+        arch: 'x64'
+      })
+    ).toBe(binary)
   })
 
   it('returns no path for missing binaries or paths outside node_modules', () => {

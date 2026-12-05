@@ -63,6 +63,7 @@ const extensionTypes: Record<string, { format: string; mimeType: string }> = {
   toml: { format: 'toml', mimeType: 'application/toml' },
   ts: { format: 'ts', mimeType: 'text/typescript' },
   tsx: { format: 'tsx', mimeType: 'text/tsx' },
+  tga: { format: 'tga', mimeType: 'image/x-tga' },
   wav: { format: 'wav', mimeType: 'audio/wav' },
   webp: { format: 'webp', mimeType: 'image/webp' },
   aac: { format: 'aac', mimeType: 'audio/aac' },
@@ -125,7 +126,16 @@ export async function detectFormat(
   extension: string
 ): Promise<Pick<FileInfo, 'detectedFormat' | 'mimeType' | 'detectionSource'>> {
   const magicType = await fileTypeFromBuffer(content.subarray(0, MAGIC_BYTES_LIMIT))
-  if (magicType) {
+  const isTgaCursorCollision =
+    extension.toLowerCase() === 'tga' &&
+    magicType?.ext === 'cur' &&
+    content.length >= 18 &&
+    content[1] === 0 &&
+    [1, 2, 3, 9, 10, 11].includes(content[2]) &&
+    (content[12] | (content[13] << 8)) > 0 &&
+    (content[14] | (content[15] << 8)) > 0 &&
+    [8, 15, 16, 24, 32].includes(content[16])
+  if (magicType && !isTgaCursorCollision) {
     return { detectedFormat: magicType.ext, mimeType: magicType.mime, detectionSource: 'magic' }
   }
 
