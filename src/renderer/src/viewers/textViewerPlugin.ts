@@ -8,6 +8,12 @@ const LazyTextViewerView = lazy(() =>
 const MAX_TEXT_BYTES = 5 * 1024 * 1024
 const EXTENSION_SCORE = 60
 const CONTENT_SCORE = 50
+const MAGIC_TEXT_MIMES = new Set([
+  'application/xml',
+  'application/json',
+  'application/javascript',
+  'application/xhtml+xml'
+])
 
 const textExtensions = new Set([
   'txt',
@@ -70,6 +76,7 @@ function renderTextViewer(
       )
     },
     createElement(LazyTextViewerView, {
+      key: file.path,
       file,
       text,
       resolvedTheme: context?.resolvedTheme,
@@ -78,14 +85,19 @@ function renderTextViewer(
   )
 }
 
+function isTextMagicMime(mimeType: string | undefined): boolean {
+  if (!mimeType) return false
+  return mimeType.startsWith('text/') || MAGIC_TEXT_MIMES.has(mimeType.toLowerCase())
+}
+
 export const TextViewer: Viewer = {
   id: 'text',
   displayName: 'TextViewer',
   canHandle(file) {
-    if (file.detectionSource === 'magic' && !file.mimeType?.startsWith('text/')) return 0
+    if (file.detectionSource === 'magic' && !isTextMagicMime(file.mimeType)) return 0
     if (file.mimeType?.startsWith('image/')) return 0
     if (file.detectionSource === 'content' && file.detectedFormat === 'text') return CONTENT_SCORE
-    if (file.mimeType?.startsWith('text/') && file.detectionSource === 'magic') return 95
+    if (file.detectionSource === 'magic' && isTextMagicMime(file.mimeType)) return 95
     return textExtensions.has(file.extension.toLowerCase()) ? EXTENSION_SCORE : 0
   },
   maxBytes: () => MAX_TEXT_BYTES,

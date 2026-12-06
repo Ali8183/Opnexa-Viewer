@@ -110,7 +110,7 @@ export interface OfficeSlide {
   notes: string[]
 }
 
-export type OptionalComponentId = 'libreoffice' | 'imagemagick'
+export type OptionalComponentId = 'libreoffice' | 'imagemagick' | 'ghostscript'
 
 export interface OptionalComponentStatus {
   id: OptionalComponentId
@@ -130,6 +130,13 @@ export type OfficePreview =
   | { kind: 'docx'; html: string }
   | { kind: 'workbook'; sheets: SpreadsheetSheet[]; truncated: boolean }
   | { kind: 'pptx'; slides: OfficeSlide[]; truncated: boolean }
+  | { kind: 'pdf'; content: Uint8Array }
+  | {
+      kind: 'requires-component'
+      component: Pick<OptionalComponentStatus, 'id' | 'name' | 'sizeBytes'>
+    }
+
+export type PostScriptPreview =
   | { kind: 'pdf'; content: Uint8Array }
   | {
       kind: 'requires-component'

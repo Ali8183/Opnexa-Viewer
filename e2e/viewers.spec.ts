@@ -253,6 +253,48 @@ endsolid triangle
     ].join('\r\n')
   )
   paths.crt = await writeFixture('cert.crt', createSelfSignedCertDerFixture())
+  paths.rtf = await writeFixture(
+    'sample.rtf',
+    '{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}\\uc1 E2E RTF \\u246?nizleme metni}'
+  )
+  paths.md = await writeFixture(
+    'sample.md',
+    '# E2E Markdown Başlık\n\nMetin <script>window.__mdXss=1</script> **kalın**.\n\n- İlk öğe\n'
+  )
+  paths.html = await writeFixture(
+    'sample.html',
+    '<!doctype html><html><body><h1>E2E HTML Önizleme</h1><img src="https://example.invalid/ping.png"><script>window.top.__htmlXss=1</script></body></html>'
+  )
+  paths.ipynb = await writeFixture(
+    'sample.ipynb',
+    JSON.stringify({
+      cells: [
+        { cell_type: 'markdown', source: ['# Notebook Başlık'] },
+        {
+          cell_type: 'code',
+          execution_count: 1,
+          source: ['print("merhaba")'],
+          outputs: [{ text: ['merhaba\n'] }]
+        }
+      ]
+    })
+  )
+  paths.diff = await writeFixture(
+    'sample.diff',
+    'diff --git a/app.ts b/app.ts\n--- a/app.ts\n+++ b/app.ts\n@@ -1,2 +1,2 @@\n-oldLine()\n+newLine()\n contextLine()\n'
+  )
+  paths.xml = await writeFixture(
+    'sample.xml',
+    '<?xml version="1.0"?><catalog><book id="1">Türkçe Başlık</book></catalog>'
+  )
+  paths.treeJson = await writeFixture(
+    'tree-sample.json',
+    JSON.stringify({ app: 'EveryFileTypeOpen', features: ['tree', 'inspect'] })
+  )
+  paths.eps = await writeFixture(
+    'sample.eps',
+    '%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 100 100\nshowpage\n%%EOF\n'
+  )
   paths.wav = await writeFixture('sample.wav', createWaveFile())
   const ffmpegPath = appRequire('ffmpeg-static') as string
   const exifToolPath = appRequire('exiftool-vendored.exe') as string
@@ -1135,6 +1177,84 @@ test('single-instance lock forwards CLI file from second instance into existing 
   expect(secondExitCode).toBe(0)
   await expect(page.locator('[role="tab"]')).toContainText(['cli-second-instance.txt'])
   await expect(page.locator('.file-info-bar')).toContainText('cli-second-instance.txt')
+})
+
+test('RTF lightweight extraction opens without LibreOffice component', async () => {
+  await dropFile(fixtures.rtf, 'rtf-preview', 'OfficeViewer')
+  const frame = page.frameLocator('.office-document-frame')
+  await expect(frame.locator('body')).toContainText('E2E RTF önizleme metni')
+  await awaitNoConsoleErrors()
+})
+
+test('Markdown viewer renders sanitized HTML without scripts and toggles source', async () => {
+  await dropFile(fixtures.md, 'markdown-preview', 'MarkdownViewer')
+  const preview = page.getByTestId('markdown-preview')
+  await expect(preview).toContainText('E2E Markdown Başlık')
+  expect(await preview.locator('script').count()).toBe(0)
+  await page.getByRole('button', { name: 'Kaynağı göster' }).click()
+  await expect(page.getByTestId('markdown-source')).toContainText('# E2E Markdown Başlık')
+  await awaitNoConsoleErrors()
+})
+
+test('HTML viewer renders inside sandbox without running scripts and toggles source', async () => {
+  await dropFile(fixtures.html, 'html-preview', 'HtmlPreviewViewer')
+  const iframe = page.getByTestId('html-sandbox-frame')
+  await expect(iframe).toBeVisible()
+  await expect(iframe).toHaveAttribute('sandbox', '')
+  const frame = page.frameLocator('[data-testid="html-sandbox-frame"]')
+  await expect(frame.locator('body')).toContainText('E2E HTML Önizleme')
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __htmlXss?: unknown }).__htmlXss === undefined
+    )
+  ).toBe(true)
+  await page.getByRole('button', { name: 'Kaynağı göster' }).click()
+  await expect(page.getByTestId('html-source')).toContainText('E2E HTML Önizleme')
+  await awaitNoConsoleErrors()
+})
+
+test('Notebook viewer renders Markdown and Code cells for .ipynb files', async () => {
+  await dropFile(fixtures.ipynb, 'notebook-preview', 'NotebookViewer')
+  await expect(page.locator('.notebook-viewer')).toContainText('Notebook Başlık')
+  await expect(page.locator('.notebook-viewer')).toContainText('print("merhaba")')
+  await awaitNoConsoleErrors()
+})
+
+test('Diff viewer highlights additions, deletions and hunks for .diff files', async () => {
+  await dropFile(fixtures.diff, 'diff-preview', 'DiffViewer')
+  await expect(page.getByTestId('diff-lines')).toBeVisible()
+  await expect(page.locator('.diff-hunk')).toContainText('@@ -1,2 +1,2 @@')
+  await expect(page.locator('.diff-del')).toContainText('-oldLine()')
+  await expect(page.locator('.diff-add')).toContainText('+newLine()')
+  await awaitNoConsoleErrors()
+})
+
+test('JSON and XML files support collapsible tree view toggle inside TextViewer', async () => {
+  await dropFile(fixtures.treeJson, 'json-tree-toggle', 'TextViewer')
+  await expect(page.locator('.file-info-bar')).toContainText('tree-sample.json')
+  await page.getByRole('button', { name: 'Ağaç görünümü' }).click()
+  await expect(page.getByTestId('structured-tree')).toContainText('EveryFileTypeOpen')
+
+  await dropFile(fixtures.xml, 'xml-tree-toggle', 'TextViewer')
+  await expect(page.locator('.file-info-bar')).toContainText('sample.xml')
+  await expect(page.locator('.file-info-bar')).toContainText('Görüntüleyici: TextViewer')
+  await page.getByRole('button', { name: 'Ağaç görünümü' }).click()
+  await expect(page.getByTestId('structured-tree')).toContainText('Türkçe Başlık')
+  await awaitNoConsoleErrors()
+})
+
+test('EPS file prompts for Ghostscript component and falls back to HexViewer', async () => {
+  await dropFile(fixtures.eps, 'eps-ghostscript-prompt', 'PostScriptViewer')
+  await expect(page.locator('.postscript-component-prompt')).toContainText(
+    'Bu dosya için Ghostscript'
+  )
+  await page
+    .locator('.postscript-component-prompt')
+    .getByRole('button', { name: 'Hex olarak aç', exact: true })
+    .click()
+  await expect(page.locator('.file-info-bar')).toContainText('Görüntüleyici: HexViewer')
+  await expect(page.locator('.hex-viewer')).toBeVisible()
+  await awaitNoConsoleErrors()
 })
 
 test('ViewerErrorBoundary catches deliberate crash and falls back cleanly to Analiz (HexViewer)', async () => {

@@ -81,8 +81,8 @@ export function ComponentManagerPanel({ onClose }: { onClose: () => void }): Rea
           </section>
         ))}
       <p className="components-hint">
-        İsteğe bağlı bileşenler, desteklenmeyen Office belgeleri veya gelişmiş görsel biçimleri
-        açıldığında indirilebilir.
+        İsteğe bağlı bileşenler, desteklenmeyen Office belgeleri, gelişmiş görseller veya EPS/PS
+        belgeleri açıldığında indirilebilir.
       </p>
     </section>
   )

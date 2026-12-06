@@ -144,7 +144,11 @@ describe('ComponentManager', () => {
   })
 
   it('validates all built-in component registry definitions', () => {
-    expect(Object.keys(componentRegistry).sort()).toEqual(['imagemagick', 'libreoffice'])
+    expect(Object.keys(componentRegistry).sort()).toEqual([
+      'ghostscript',
+      'imagemagick',
+      'libreoffice'
+    ])
     for (const entry of Object.values(componentRegistry)) {
       const parsedUrl = new URL(entry.url)
       expect(parsedUrl.protocol).toBe('https:')
@@ -196,5 +200,24 @@ describe('ComponentManager', () => {
     expect(await componentManager.getMagickPath()).toContain('magick.exe')
     await componentManager.remove('imagemagick')
     expect(await componentManager.getMagickPath()).toBeNull()
+  })
+
+  it('retries up to 3 times on transient network interruptions and succeeds', async () => {
+    let calls = 0
+    respond = (_request, response) => {
+      calls += 1
+      if (calls === 1) {
+        response.writeHead(200, { 'content-length': payload.length })
+        response.write(payload.subarray(0, 4))
+        response.destroy()
+        return
+      }
+      response.writeHead(200, { 'content-length': payload.length })
+      response.end(payload)
+    }
+
+    const status = await manager().install('libreoffice')
+    expect(status.installed).toBe(true)
+    expect(calls).toBe(2)
   })
 })

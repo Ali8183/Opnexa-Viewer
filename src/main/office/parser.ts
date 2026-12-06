@@ -176,7 +176,164 @@ export async function parseOfficeDocument(
     return parseWorkbook(filePath)
   }
   if (extension === 'pptx') return parsePresentation(filePath)
+  if (extension === 'rtf') return parseRtfDocument(filePath)
   return null
+}
+
+const RTF_SKIP_DESTINATIONS = new Set([
+  'fonttbl',
+  'colortbl',
+  'stylesheet',
+  'info',
+  'pict',
+  'object',
+  'fldinst',
+  'header',
+  'footer',
+  'headerl',
+  'headerr',
+  'headerf',
+  'footerl',
+  'footerr',
+  'footerf',
+  'footnote',
+  'listtable',
+  'listoverridetable',
+  'revtbl',
+  'rsidtbl',
+  'xmlopen'
+])
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+/** RTF içeriğinden yalnızca okunabilir düz metin paragrafları çıkarır. */
+export function extractRtfText(rtfSource: string): string {
+  const trimmed = rtfSource.trimStart()
+  if (!trimmed.startsWith('{\\rtf')) {
+    throw new TypeError('Geçerli bir RTF belge başlığı bulunamadı.')
+  }
+
+  const stack: Array<{ uc: number; skip: boolean }> = [{ uc: 1, skip: false }]
+  const out: string[] = []
+  let skipFallbackChars = 0
+  let i = 0
+
+  while (i < rtfSource.length) {
+    const ch = rtfSource[i]
+    const current = stack[stack.length - 1]
+    if (ch === '{') {
+      stack.push({ uc: current.uc, skip: current.skip })
+      skipFallbackChars = 0
+      i += 1
+      continue
+    }
+    if (ch === '}') {
+      if (stack.length > 1) stack.pop()
+      skipFallbackChars = 0
+      i += 1
+      continue
+    }
+    if (ch === '\r' || ch === '\n') {
+      i += 1
+      continue
+    }
+    if (ch === '\\') {
+      const next = rtfSource[i + 1]
+      if (!next) break
+      if (next === '*' && rtfSource[i + 2] === '\\') {
+        current.skip = true
+        i += 2
+        continue
+      }
+      if (next === '\\' || next === '{' || next === '}') {
+        if (!current.skip) out.push(next)
+        i += 2
+        continue
+      }
+      if (next === '~') {
+        if (!current.skip) out.push(' ')
+        i += 2
+        continue
+      }
+      if (next === "'") {
+        const hex = rtfSource.slice(i + 2, i + 4)
+        if (/^[0-9a-fA-F]{2}$/.test(hex)) {
+          if (!current.skip) {
+            if (skipFallbackChars > 0) skipFallbackChars -= 1
+            else out.push(String.fromCharCode(Number.parseInt(hex, 16)))
+          }
+          i += 4
+          continue
+        }
+      }
+      const ctrlMatch = /^([a-zA-Z]+)(-?\d+)? ?/.exec(rtfSource.slice(i + 1))
+      if (ctrlMatch) {
+        const word = ctrlMatch[1].toLowerCase()
+        const param = ctrlMatch[2] ? Number.parseInt(ctrlMatch[2], 10) : null
+        i += 1 + ctrlMatch[0].length
+        if (RTF_SKIP_DESTINATIONS.has(word)) {
+          current.skip = true
+          continue
+        }
+        if (word === 'uc' && param !== null) {
+          current.uc = Math.max(0, param)
+          continue
+        }
+        if (word === 'u' && param !== null) {
+          if (!current.skip) {
+            const code = param < 0 ? param + 65536 : param
+            out.push(String.fromCodePoint(code))
+            skipFallbackChars = current.uc
+          }
+          continue
+        }
+        if (!current.skip) {
+          if (word === 'par' || word === 'line') out.push('\n')
+          else if (word === 'tab') out.push('\t')
+          else if (word === 'emdash') out.push('—')
+          else if (word === 'endash') out.push('–')
+        }
+        continue
+      }
+      i += 2
+      continue
+    }
+
+    if (skipFallbackChars > 0) {
+      skipFallbackChars -= 1
+      i += 1
+      continue
+    }
+    if (!current.skip) out.push(ch)
+    i += 1
+  }
+
+  return out.join('')
+}
+
+/** LibreOffice kurulu değilken RTF belgesinden hafif HTML önizleme oluşturur. */
+export async function parseRtfDocument(filePath: string): Promise<{ kind: 'docx'; html: string }> {
+  const fileInfo = await stat(filePath)
+  if (fileInfo.size > 20 * 1024 * 1024) {
+    throw new RangeError('RTF dosyası 20 MB hafif önizleme sınırını aşıyor.')
+  }
+  const source = await readFile(filePath, 'latin1')
+  const plainText = extractRtfText(source)
+  const paragraphs = plainText
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+  const html =
+    paragraphs.length > 0
+      ? paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('\n')
+      : '<p>(Boş RTF belgesi)</p>'
+  return { kind: 'docx', html }
 }
 
 async function parseWorkbook(

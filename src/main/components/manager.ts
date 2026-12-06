@@ -11,10 +11,20 @@ import { componentRegistry } from './registry'
 import type { ComponentDefinition, ComponentId } from './registry'
 
 const MAX_REDIRECTS = 5
+const MAX_DOWNLOAD_ATTEMPTS = 3
 const INSTALL_TIMEOUT_MS = 15 * 60 * 1000
 const HASH_PATTERN = /^[a-f0-9]{64}$/
 const ID_PATTERN = /^[a-z0-9-]{1,40}$/
 const REDIRECT_STATUS_CODES = new Set([301, 302, 303, 307, 308])
+const TRANSIENT_NETWORK_CODES = new Set([
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EPIPE',
+  'EAI_AGAIN',
+  'ENOTFOUND',
+  'ECONNABORTED',
+  'ERR_STREAM_PREMATURE_CLOSE'
+])
 
 export interface ComponentProgress {
   componentId: ComponentId
@@ -93,6 +103,10 @@ export class ComponentManager {
 
   async getMagickPath(): Promise<string | null> {
     return this.getExecutablePath('imagemagick')
+  }
+
+  async getGhostscriptPath(): Promise<string | null> {
+    return this.getExecutablePath('ghostscript')
   }
 
   async install(
@@ -213,6 +227,36 @@ export class ComponentManager {
     signal: AbortSignal | undefined,
     onProgress: (progress: ComponentProgress) => void
   ): Promise<void> {
+    let lastError: unknown
+    for (let attempt = 1; attempt <= MAX_DOWNLOAD_ATTEMPTS; attempt += 1) {
+      if (signal?.aborted) throw abortError(signal)
+      await rm(targetPath, { force: true })
+      try {
+        await this.downloadOnce(definition, targetPath, signal, onProgress)
+        return
+      } catch (error) {
+        lastError = error
+        await rm(targetPath, { force: true })
+        if (
+          signal?.aborted ||
+          !isRetryableDownloadError(error) ||
+          attempt === MAX_DOWNLOAD_ATTEMPTS
+        ) {
+          throw error
+        }
+        const delayMs = this.allowHttpLoopbackForTests ? 50 * attempt : 1000 * attempt
+        await sleepWithAbort(delayMs, signal)
+      }
+    }
+    throw lastError
+  }
+
+  private async downloadOnce(
+    definition: ComponentDefinition,
+    targetPath: string,
+    signal: AbortSignal | undefined,
+    onProgress: (progress: ComponentProgress) => void
+  ): Promise<void> {
     const response = await this.request(new URL(definition.url), definition, signal, 0)
     if (response.statusCode !== 200) {
       response.resume()
@@ -267,6 +311,11 @@ export class ComponentManager {
         url.protocol === 'https:'
           ? httpsRequest(url, { signal }, resolve)
           : httpRequest(url, { signal }, resolve)
+      request.setTimeout(30_000, () => {
+        request.destroy(
+          Object.assign(new Error('Bileşen indirme soket zaman aşımı.'), { code: 'ETIMEDOUT' })
+        )
+      })
       request.once('error', reject)
       request.end()
     })
@@ -338,6 +387,35 @@ function abortError(signal: AbortSignal): Error {
   return signal.reason instanceof Error
     ? signal.reason
     : new DOMException('Bileşen indirmesi iptal edildi.', 'AbortError')
+}
+
+function isRetryableDownloadError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  if (error.name === 'AbortError' || error instanceof RangeError) return false
+  if (/SHA-256|HTTP \d+|HTTPS\/izin/.test(error.message)) return false
+  const code = 'code' in error && typeof error.code === 'string' ? error.code : ''
+  if (TRANSIENT_NETWORK_CODES.has(code)) return true
+  return /tamamlanmadı|socket hang up|aborted|ECONNRESET/i.test(error.message)
+}
+
+function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolveSleep, rejectSleep) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolveSleep()
+    }, ms)
+    const onAbort = (): void => {
+      clearTimeout(timer)
+      rejectSleep(abortError(signal!))
+    }
+    if (signal) {
+      if (signal.aborted) {
+        onAbort()
+        return
+      }
+      signal.addEventListener('abort', onAbort, { once: true })
+    }
+  })
 }
 
 function isMissingFile(error: unknown): boolean {

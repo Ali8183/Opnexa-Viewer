@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FileInfo } from '../../../shared/types'
 import { monaco } from './monacoSetup'
+import { StructuredTreeView } from './StructuredTreeView'
 
 const languageByExtension: Record<string, string> = {
   bat: 'bat',
@@ -96,6 +97,10 @@ export function TextViewerView({
   fontSize?: number
 }): React.JSX.Element {
   const monacoTheme = resolvedTheme === 'light' ? 'vs' : 'vs-dark'
+  const ext = file.extension.toLowerCase()
+  const treeFormat = ext === 'json' || ext === 'xml' ? ext : null
+  const [viewMode, setViewMode] = useState<'source' | 'tree'>('source')
+
   return (
     <section className="file-viewer text-viewer">
       {file.size > 5 * 1024 * 1024 && (
@@ -103,7 +108,29 @@ export function TextViewerView({
           Dosya kısaltıldı. İlk 5 MB gösteriliyor.
         </p>
       )}
-      <TextEditor file={file} text={text} theme={monacoTheme} fontSize={fontSize} />
+      {treeFormat && (
+        <div className="rich-viewer-toolbar">
+          <button
+            type="button"
+            aria-pressed={viewMode === 'source'}
+            onClick={() => setViewMode('source')}
+          >
+            Kaynak
+          </button>
+          <button
+            type="button"
+            aria-pressed={viewMode === 'tree'}
+            onClick={() => setViewMode('tree')}
+          >
+            Ağaç görünümü
+          </button>
+        </div>
+      )}
+      {treeFormat && viewMode === 'tree' ? (
+        <StructuredTreeView text={text} format={treeFormat} />
+      ) : (
+        <TextEditor file={file} text={text} theme={monacoTheme} fontSize={fontSize} />
+      )}
     </section>
   )
 }

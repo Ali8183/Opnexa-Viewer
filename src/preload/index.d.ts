@@ -31,6 +31,7 @@ import type {
   OfficePreview,
   OptionalComponentId,
   OptionalComponentStatus,
+  PostScriptPreview,
   RecentEntry,
   ScientificDocument,
   StringsExtractionResult,
@@ -93,6 +94,7 @@ declare global {
       listArchive(path: string): Promise<ArchiveListing>
       openEbook(path: string): Promise<EbookDocument | ComicBook>
       openOffice(path: string, jobId: string): Promise<OfficePreview>
+      openPostScript(path: string, jobId: string): Promise<PostScriptPreview>
       getComponentStatuses(): Promise<OptionalComponentStatus[]>
       installComponent(
         componentId: OptionalComponentId,

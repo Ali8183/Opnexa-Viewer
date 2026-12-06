@@ -63,6 +63,7 @@ beforeEach(() => {
     listArchive: vi.fn(),
     openEbook: vi.fn(),
     openOffice: vi.fn(),
+    openPostScript: vi.fn(),
     getComponentStatuses: vi.fn().mockResolvedValue([]),
     installComponent: vi.fn(),
     cancelComponentInstall: vi.fn().mockResolvedValue(undefined),

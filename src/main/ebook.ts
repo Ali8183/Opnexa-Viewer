@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, rm, stat } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { initEpubFile } from '@lingo-reader/epub-parser'
 import { initFb2File } from '@lingo-reader/fb2-parser'
@@ -54,14 +54,50 @@ async function openComicBook(filePath: string, archiveFormat: 'zip' | 'rar'): Pr
   }
 }
 
+/** PalmDOC / MOBI / AZW3 / KF8 kayıt 0 şifreleme alanını okuyarak DRM varlığını denetler. */
+export async function detectMobiDrm(filePath: string): Promise<boolean> {
+  const handle = await open(filePath, 'r')
+  try {
+    const header = Buffer.alloc(1024)
+    const { bytesRead } = await handle.read(header, 0, header.length, 0)
+    if (bytesRead < 86) return false
+    const recordCount = header.readUInt16BE(76)
+    if (recordCount < 1) return false
+    const record0Offset = header.readUInt32BE(78)
+    let recBuf = header
+    let recOffset = record0Offset
+    if (record0Offset + 20 > bytesRead) {
+      recBuf = Buffer.alloc(32)
+      const recRead = await handle.read(recBuf, 0, 32, record0Offset)
+      if (recRead.bytesRead < 20) return false
+      recOffset = 0
+    }
+    const hasMobiMagic =
+      recBuf.subarray(recOffset + 16, recOffset + 20).toString('ascii') === 'MOBI'
+    if (!hasMobiMagic) return false
+    const encryptionType = recBuf.readUInt16BE(recOffset + 12)
+    return encryptionType !== 0
+  } finally {
+    await handle.close()
+  }
+}
+
 async function createParser(
   filePath: string,
   extension: string,
   resourceDirectory: string
 ): Promise<EbookParserLike> {
   if (extension === 'epub') return initEpubFile(filePath, resourceDirectory)
-  if (extension === 'mobi') return initMobiFile(filePath, resourceDirectory)
-  if (extension === 'azw3') return initKf8File(filePath, resourceDirectory)
+  if (extension === 'mobi' || extension === 'azw3' || extension === 'kf8') {
+    if (await detectMobiDrm(filePath)) {
+      throw new Error(
+        'Bu e-kitap DRM (şifreleme) ile korunuyor ve okunamıyor. Şifresiz EPUB/MOBI/AZW3 kopyası kullanın.'
+      )
+    }
+    return extension === 'mobi'
+      ? initMobiFile(filePath, resourceDirectory)
+      : initKf8File(filePath, resourceDirectory)
+  }
   if (extension === 'fb2') return initFb2File(filePath, resourceDirectory)
   throw new TypeError(`Desteklenmeyen e-kitap uzantısı: ${extension}`)
 }

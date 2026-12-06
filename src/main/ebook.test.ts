@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { strToU8, zipSync } from 'fflate'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { openEbookFile } from './ebook'
+import { openEbookFile, detectMobiDrm } from './ebook'
 import { ConversionCache } from './convert/cache'
 
 describe('ebook parser', () => {
@@ -44,5 +44,19 @@ describe('ebook parser', () => {
     expect(result.title).toBe('Minimal Test Book')
     expect(result.chapters).toHaveLength(1)
     expect(result.chapters[0].html).toContain('Offline EPUB fixture')
+  })
+
+  it('detects DRM-encrypted MOBI/AZW3/KF8 files and fails with a clear message', async () => {
+    const drmPath = join(directory, 'protected.azw3')
+    const buf = Buffer.alloc(160)
+    buf.write('BOOKMOBI', 60, 'ascii')
+    buf.writeUInt16BE(1, 76) // numRecords = 1
+    buf.writeUInt32BE(96, 78) // record 0 offset = 96
+    buf.writeUInt16BE(2, 96 + 12) // encryptionType = 2 (Mobipocket DRM)
+    buf.write('MOBI', 96 + 16, 'ascii')
+    await writeFile(drmPath, buf)
+
+    expect(await detectMobiDrm(drmPath)).toBe(true)
+    await expect(openEbookFile(drmPath, cache)).rejects.toThrow(/DRM/i)
   })
 })

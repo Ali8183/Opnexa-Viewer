@@ -4,7 +4,13 @@ import { join } from 'node:path'
 import { strToU8, zipSync } from 'fflate'
 import * as XLSX from 'xlsx'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { inspectOfficeArchive, MAX_SPREADSHEET_ROWS, parseOfficeDocument } from './parser'
+import {
+  extractRtfText,
+  inspectOfficeArchive,
+  MAX_SPREADSHEET_ROWS,
+  parseOfficeDocument,
+  parseRtfDocument
+} from './parser'
 
 describe('Office parser', () => {
   let directory: string
@@ -121,5 +127,25 @@ describe('Office parser', () => {
     await expect(
       inspectOfficeArchive(countPath, { maxEntries: 10, maxExpandedBytes: 1_000 })
     ).rejects.toThrow(/10 girdi sınırını/)
+  })
+
+  it('extracts lightweight text with Unicode escapes from RTF and rejects invalid RTF headers', async () => {
+    const rtf =
+      '{\\rtf1\\ansi{\\fonttbl{\\f0 Arial;}}\\uc1 Merhaba T\\u252?rk\\u231?e d\\u252?nya\\par \\u304?kinci sat\\u305?r}'
+    const extracted = extractRtfText(rtf)
+    expect(extracted).toContain('Merhaba Türkçe dünya')
+    expect(extracted).toContain('İkinci satır')
+    expect(extracted).not.toContain('Arial')
+
+    const validPath = join(directory, 'sample.rtf')
+    await writeFile(validPath, rtf, 'utf-8')
+    await expect(parseRtfDocument(validPath)).resolves.toMatchObject({
+      kind: 'docx',
+      html: expect.stringContaining('Merhaba Türkçe dünya')
+    })
+
+    const badPath = join(directory, 'broken.rtf')
+    await writeFile(badPath, 'NOT AN RTF FILE', 'utf-8')
+    await expect(parseRtfDocument(badPath)).rejects.toThrow(/RTF belge başlığı/)
   })
 })

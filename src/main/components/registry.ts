@@ -53,5 +53,22 @@ export const componentRegistry: Readonly<Record<ComponentId, ComponentDefinition
       'release-assets.githubusercontent.com',
       'objects.githubusercontent.com'
     ]
+  },
+  ghostscript: {
+    id: 'ghostscript',
+    name: 'Ghostscript',
+    version: '10.08.0',
+    // Resmi Artifex GitHub Release (gs10080w64.exe): 7zip-bin ile kullanıcı alanına açılır.
+    url: 'https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs10080/gs10080w64.exe',
+    sha256: '52a91b8bf09298788d7a57b9206127026c23eacd75405f0a131e26dc381dce50',
+    sizeBytes: 65_093_120,
+    installationFolderName: 'ghostscript',
+    archiveType: '7z',
+    executableName: 'gswin64c.exe',
+    allowedHosts: [
+      'github.com',
+      'release-assets.githubusercontent.com',
+      'objects.githubusercontent.com'
+    ]
   }
 }

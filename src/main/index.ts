@@ -27,6 +27,7 @@ import type { ToolRuntime } from './tools/registry'
 import { ComponentManager } from './components/manager'
 import type { ComponentProgress } from './components/manager'
 import { openOfficeFile } from './office/service'
+import { openPostScriptFile } from './ghostscript'
 import { readModelAsset, readModelFile } from './modelFiles'
 import { inspectGISFile, openGISFile } from './gis'
 import { openParquetDatabase, openSqliteDatabase, readSqliteDatabasePage } from './database'
@@ -71,6 +72,7 @@ import type {
   ModelReadProgress,
   OptionalComponentStatus,
   OfficePreview,
+  PostScriptPreview,
   RecentEntry,
   ScientificDocument,
   StringsExtractionResult,
@@ -398,7 +400,7 @@ function validateJobId(value: unknown): string {
 }
 
 function validateComponentId(value: unknown): ComponentId {
-  if (value !== 'libreoffice' && value !== 'imagemagick') {
+  if (value !== 'libreoffice' && value !== 'imagemagick' && value !== 'ghostscript') {
     throw new TypeError('Bileşen kimliği geçersiz.')
   }
   return value
@@ -997,6 +999,25 @@ if (gotSingleInstanceLock) {
               cache: getConversionCache(),
               signal: job.controller.signal,
               onProgress: (percent) => reportConversionProgress(event.sender, jobId, percent)
+            })
+          } finally {
+            activeConversions.delete(jobId)
+            job.finish()
+          }
+        }
+      )
+
+      ipcMain.handle(
+        'postscript:open',
+        async (event, path: unknown, rawJobId: unknown): Promise<PostScriptPreview> => {
+          const authorizedPath = requireAuthorizedPath(path)
+          const jobId = validateJobId(rawJobId)
+          const job = startConversion(event.sender, jobId)
+          try {
+            return await openPostScriptFile(authorizedPath, {
+              components: getComponentManager(),
+              cache: getConversionCache(),
+              signal: job.controller.signal
             })
           } finally {
             activeConversions.delete(jobId)

@@ -136,11 +136,42 @@
     `AppLogger` (`userData/logs` altında 5 dosyalı döngülü hata kaydı, dosya
     içeriksiz), 30 dosya aç-kapat döngüsü E2E bellek kontrolü (`+11,1 MiB` RSS /
     `+0,3 MiB` heap).
+- Gerçek ağ indirme doğrulaması ve dayanıklılık:
+  - `ComponentManager` içine geçici ağ hatalarında (`ECONNRESET`, `ETIMEDOUT`,
+    `EPIPE` vb.) 3 denemeli yeniden indirme ve 30 sn soket zaman aşımı eklendi.
+  - ImageMagick 7.1.2-36 portable Windows x64 arşivi (`12.205.968` bayt,
+    SHA-256 doğrulamalı) GitHub'dan gerçek ağ üzerinden indirilip `.7z` açımı ve
+    gerçek `.tga -> .png` dönüşümü doğrulandı.
+  - LibreOffice 26.2.7.3 (`downloadarchive.documentfoundation.org`, HTTP 200,
+    `373.121.024` bayt, `.msi.sha256` doğrulamalı) gerçek bağlantısı sınandı.
+- Ghostscript 10.08.0 (`gs10080w64.exe`, SHA-256 doğrulamalı, `AGPL-3.0-or-later`)
+  isteğe bağlı bileşeni eklendi; `-dSAFER` zorunlu ve `-dNOSAFER` yasak
+  kılınarak `.eps`, `.ps` ve PostScript `.ai` dosyaları PDF'e dönüştürülüp
+  `PostScriptViewer` / `PdfViewer` ile gösterilir.
+- `EbookViewer`: `.mobi`, `.azw3` ve `.kf8` desteği pekiştirildi; PDB kayıt 0
+  şifreleme alanı üzerinden DRM algılaması ve kullanıcı dostu Türkçe DRM hatası
+  eklendi.
+- Hafif metin ve zengin biçim eklentileri:
+  - LibreOffice kurulu değilken `.rtf` dosyaları için hafif RTF metin çıkarımı
+    (`parseRtfDocument`).
+  - `MarkdownViewer` (`.md`/`.markdown`, DOMPurify ile script temizleme +
+    `Kaynağı göster`), `HtmlPreviewViewer` (`.html`/`.htm`, `<iframe sandbox="">`
+    ve uzak içerik/script engelleyici CSP + `Kaynağı göster`), `SvgViewer`
+    (`.svg` Görsel/Kaynak sekmeleri), `NotebookViewer` (`.ipynb` Markdown/Kod
+    hücreleri), `LogViewer` (`.log` seviye renklendirme ve filtre) ve
+    `DiffViewer` (`.diff`/`.patch` ekleme/silme/hunk renklendirme).
+  - `TextViewer` içine `.json` ve `.xml` dosyaları için katlanabilir ağaç
+    görünümü (`Kaynak` / `Ağaç görünümü` geçişi) eklendi.
+- Kapsam matrisi: `scripts/coverage-report.ts` (`npm run coverage:report`) ile
+  383 referans uzantı görüntüleyici kayıt defterine karşı tarandı ve sonuçlar
+  [FORMAT_COVERAGE.md](<PROJECT_DIR>/docs/FORMAT_COVERAGE.md)
+  dosyasına yazıldı (`Tam: 162`, `Kısmi: 56`, `Sadece Analiz: 165`).
 
 ## Sırada
 
 - Disk imajları dışındaki ham imaj dosya sistemi içerik ağaçları (yalnız 7-Zip'in desteklemediği özel FS ayrıştırması).
 - İsteğe bağlı bileşen adayı: STEP/IGES/BREP tam 3B geometri görüntüleme için `opencascade.js`.
+- İsteğe bağlı bileşen adayı: DRM'siz gelişmiş MOBI/AZW3/KF8 veya ek e-kitap dönüşümleri gerekirse Calibre (`ebook-convert`) bileşeni.
 - Ek performans iyileştirmeleri ve isteğe bağlı kod imzalama.
 
 ## Bilinen sorunlar
@@ -156,18 +187,22 @@
 - LibreOffice ve ImageMagick indirme bileşenleri yalnız Windows x64 için
   yapılandırılmıştır; çevrimdışı kullanımda veya kullanıcı indirmeyi reddederse
   hafif/FFmpeg desteği olmayan dosyalar HexViewer'a düşer.
-- Bu ortamda LibreOffice'in resmi MSI indirme denemesi TLS sırasında
-  `ECONNRESET` ile kesildi; gerçek kurulum ve dönüşüm E2E'si doğrulanamadı.
-  İsteğe bağlı kontrol `RUN_REAL_LO_E2E=1` ile çalıştırılır; standart E2E
-  paketine dahil değildir.
+- `downloadarchive.documentfoundation.org` üzerinden LibreOffice 26.2.7.3 MSI
+  başlığı (`HTTP 200`, `373.121.024` bayt) ve `.msi.sha256` doğrulandı; ancak
+  bu ağda akış ~53,5 KB/s (~116 dk) ile sınırlandığı ve bölgesel yansı
+  `ftp.linux.org.tr` `ECONNRESET` verdiği için `RUN_REAL_LO_E2E=1` ile uçtan uca
+  tam MSI kurulumu tamamlanamadı.
 - `pages`, `key`, `numbers`, `pub`, `wps` ve bazı Visio/Publisher içeriklerinin
   LibreOffice ile dönüştürülebilmesi belgedeki dosya özelliklerine bağlıdır;
   başarısız dönüşümlerde hata ve Hex fallback'i korunur.
-- EPS/AI için Ghostscript yoktur. RAW dosyalarının tamamında gömülü JPEG
-  önizlemesi bulunmaz; ImageMagick'in RAW delegate'i de her kamera modelini
-  desteklemeyebilir.
-- MOBI/AZW3 desteği parser'ın sağladığı metin/içindekilerle sınırlıdır; biçim
-  özellikleri veya DRM korumalı dosyalar desteklenmez.
+- ImageMagick 7.1.2-36 portable Windows x64 derlemesinde `TGA -> PNG` dönüşümü
+  doğrulandı, ancak sıfırdan test görseli üretmek için HEIC *kodlama* (encode)
+  delegate'i bulunmamaktadır (`no encode delegate for this image format 'HEIC'`).
+  Ayrıca RAW dosyalarının tamamında gömülü JPEG önizlemesi bulunmaz; Ghostscript
+  isteğe bağlı bileşeni ise ilk açılışta kullanıcı onayıyla indirilir.
+- MOBI/AZW3/KF8 desteği parser'ın sağladığı bölüm HTML/metni ve içindekilerle
+  sınırlıdır; DRM korumalı dosyalar güvenlik ve teknik kısıt nedeniyle açılmaz,
+  açık uyarı gösterilir.
 - Ses/video yerel oynatma desteği Electron/Chromium build'ine ve medya codec'ine
   bağlıdır; desteklenmeyen türlerde FFmpeg dönüştürmesi sunulur.
 - HexViewer içinde dosya metin dizelerinin çıkarımı, entropi ve hash analizi

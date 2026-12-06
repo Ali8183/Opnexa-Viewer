@@ -25,6 +25,13 @@ import { HarViewer } from './harViewerPlugin'
 import { JsonlViewer } from './jsonlViewerPlugin'
 import { SubtitleViewer } from './subtitleViewerPlugin'
 import { PlaylistViewer } from './playlistViewerPlugin'
+import { PostScriptViewer } from './postScriptViewerPlugin'
+import { SvgViewer } from './svgViewerPlugin'
+import { MarkdownViewer } from './markdownViewerPlugin'
+import { HtmlPreviewViewer } from './htmlPreviewViewerPlugin'
+import { NotebookViewer } from './notebookViewerPlugin'
+import { LogViewer } from './logViewerPlugin'
+import { DiffViewer } from './diffViewerPlugin'
 
 export interface ViewerRegistry {
   registerViewer(viewer: Viewer): void
@@ -63,8 +70,15 @@ export const registerViewer = defaultRegistry.registerViewer
 export const getViewer = defaultRegistry.getViewer
 
 registerViewer(ImageViewer)
+registerViewer(PostScriptViewer)
+registerViewer(SvgViewer)
 registerViewer(GISViewer)
 registerViewer(DatabaseViewer)
+registerViewer(MarkdownViewer)
+registerViewer(HtmlPreviewViewer)
+registerViewer(NotebookViewer)
+registerViewer(LogViewer)
+registerViewer(DiffViewer)
 registerViewer(TextViewer)
 registerViewer(PdfViewer)
 registerViewer(MediaViewer)

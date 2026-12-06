@@ -12,6 +12,7 @@
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "test": "vitest run",
+    "coverage:report": "tsx scripts/coverage-report.ts",
     "test:e2e": "npm run build && node scripts/run-without-run-as-node.mjs playwright test --config=e2e/playwright.config.ts",
     "fetch-tools": "tsx scripts/fetch-tools.ts",
     "start": "node scripts/run-without-run-as-node.mjs electron-vite preview",

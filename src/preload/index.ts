@@ -32,6 +32,7 @@ import type {
   OfficePreview,
   OptionalComponentId,
   OptionalComponentStatus,
+  PostScriptPreview,
   RecentEntry,
   ScientificDocument,
   StringsExtractionResult,
@@ -130,6 +131,8 @@ const api = {
     ipcRenderer.invoke('ebook:open', path),
   openOffice: (path: string, jobId: string): Promise<OfficePreview> =>
     ipcRenderer.invoke('office:open', path, jobId),
+  openPostScript: (path: string, jobId: string): Promise<PostScriptPreview> =>
+    ipcRenderer.invoke('postscript:open', path, jobId),
   getComponentStatuses: (): Promise<OptionalComponentStatus[]> =>
     ipcRenderer.invoke('components:list'),
   installComponent: (
