@@ -164,7 +164,7 @@
     görünümü (`Kaynak` / `Ağaç görünümü` geçişi) eklendi.
 - Kapsam matrisi: `scripts/coverage-report.ts` (`npm run coverage:report`) ile
   383 referans uzantı görüntüleyici kayıt defterine karşı tarandı ve sonuçlar
-  [FORMAT_COVERAGE.md](<PROJECT_DIR>/docs/FORMAT_COVERAGE.md)
+  [`docs/FORMAT_COVERAGE.md`](docs/FORMAT_COVERAGE.md)
   dosyasına yazıldı (başlangıç: `Tam: 162, Kısmi: 56, Sadece Analiz: 165`; kapsam
   genişletme sonrası: **`Tam: 250, Kısmi: 78, Sadece Analiz: 55`**).
 - Kapsam boşluklarının doldurulması:
@@ -208,8 +208,8 @@
     dönüştürülüp `PdfViewer` içinde görüntülendi ve `pdfjs-dist` metin
     katmanından `"Şeker ğümüş ışık İSTANBUL"` (`ş`, `ğ`, `ı`, `İ`) çıkarılarak
     doğrulandı (`41/41` E2E testi tam geçti).
-  - Sürüm dağıtım notları ve belgeler: [CHANGELOG.md](<PROJECT_DIR>/CHANGELOG.md)
-    (`1.0.0`), [README.md](<PROJECT_DIR>/README.md)
+  - Sürüm dağıtım notları ve belgeler: [`CHANGELOG.md`](CHANGELOG.md)
+    (`1.0.0`), [`README.md`](README.md)
     (elle güncelleme, kod imzalama/SmartScreen ve lisans seçilmedi notu) güncellendi;
     `electron-builder.yml` içindeki örnek `publish` URL'si kaldırıldı.
   - Ek format eklentileri (`CHM`, `DjVu`, `MDB/ACCDB`, `PST/OST`, `Blend`, `STEP/IGES/BREP 3B`):
@@ -219,7 +219,13 @@
     - **`.pst`/`.ost`**: `pst-extractor` (`1.12.0`, `MIT`, `45,8 MiB` `example/` dizini paketten hariç tutularak) ile klasör ağacı, ileti listesi, ek bilgisi ve `DOMPurify` + `<iframe sandbox="">` önizlemeli `PstViewer` eklendi.
     - **`.blend`**: `fzstd` (`0.1.1`, `MIT`) + `zlib` sıkıştırma desteğiyle `BlendViewer` (sürüm, `32/64-bit` işaretçi, gömülü `TEST` küçük resmi PNG ve `ID`/`SDNA` blok listesi; tam 3B sahne çizimi olmadığını açıkça belirtir).
     - **`STEP`/`IGES`/`BREP` 3B ağ önizlemesi**: `occt-import-js` (`0.0.23`, `LGPL-2.1`) ana süreç `src/main/cadMesh.ts` üzerinden lazy B-Rep üçgenleştirme yaparak `StepMeshPreview.tsx` (`Three.js` + `OrbitControls`, tel kafes/kamera sıfırlama) ile `CadViewer` içine eklendi (`test-fixtures/sample.step` açık lisanslı test dosyası eklendi).
-    - **Doğrulama & dağıtım**: `docs/FORMAT_COVERAGE.md` yeniden üretildi (`Tam: 259`, `Kısmi: 76`, `Sadece Analiz: 48`); `robustness.test.ts` **58 senaryoya** çıkarıldı; `vitest` (`48` dosya, `219 passed`, `1` pre-existing skipped) ve `RUN_REAL_LO_E2E=1` Playwright (`42/42` geçti) doğrulandı. `openanyfile-1.0.0-setup.exe` (**163,81 MiB** / `171.771.096` bayt) ve `openanyfile-1.0.0-portable.exe` (**146,55 MiB** / `153.667.807` bayt) `< 200 MiB` altında yeniden üretildi, `dist/SHA256SUMS.txt` güncellendi ve NSIS sessiz kurulum -> açılış -> kapatma -> kaldırma testi geçti.
+    - **Doğrulama & dağıtım**: `docs/FORMAT_COVERAGE.md` yeniden üretildi (`Tam: 259`, `Kısmi: 76`, `Sadece Analiz: 48`); `robustness.test.ts` **58 senaryoya** çıkarıldı; `vitest` (`50` dosya, `226 passed`, `1` pre-existing skipped) ve `RUN_REAL_LO_E2E=1` Playwright (`43/43` geçti) doğrulandı.
+  - Lisans denetimi, MIT lisansı, depo hijyeni ve elle güncelleme denetimi:
+    - Kök [`LICENSE`](LICENSE) (`MIT`, `Copyright (c) 2026 alika`), `package.json` `"license": "MIT"`, `SECURITY.md`, `CONTRIBUTING.md`, `.github/ISSUE_TEMPLATE/{bug_report,format_request}.yml` eklendi; `docs/THIRD_PARTY_LICENSES.md` (`204` üretim paketi + `ffmpeg`/`ffprobe` GPLv3 ikilileri, copyleft metinler, resmi kaynak bağlantıları ve MIT vs GPLv3 uyumluluk raporu) ve `README.md` güncellendi.
+    - LGPL-2.1 `chmlib-ts` ve `occt-import-js/dist` `asarUnpack` ile ayrı değiştirilebilir modüllere alındı (`src/main/chm.ts` harici dinamik `import`), tüm lisans metinleri (`LICENSE` + `licenses/*`) `dist/win-unpacked/resources/` içine paketlendi.
+    - Çalışma ağacındaki yerel kişisel yollar temizlendi, `privacy.test.ts` eklendi (`git` geçmişindeki 6 eski commit raporda belirtildi; `enron.pst` repoya alınmadı ve nedeni `test-fixtures/README.md`'ye yazıldı). Sentetik Jet4 `.mdb` (`Items` tablosu, 2 satır + arama) mutlu yol testi `newFormats.test.ts`'e eklendi.
+    - `AboutModal` içine varsayılanı yapılandırılmamış elle **"Güncellemeleri denetle"** düğmesi (`src/main/updateCheck.ts`, `SettingsModal` bilgi notu, `appMetadata.ts` placeholder, `api.github.com` izin listesi, 10 sn zaman aşımı, 256 KiB yanıt limiti, SemVer karşılaştırması, 500 karakter sürüm notu, `shell.openExternal` alan adı kilidi) ve `updateCheck.test.ts` + E2E testi eklendi.
+    - `openanyfile-1.0.0-setup.exe` (**164,00 MiB** / `171.968.050` bayt) ve `openanyfile-1.0.0-portable.exe` (**146,51 MiB** / `153.631.725` bayt) üretildi, `dist/SHA256SUMS.txt` güncellendi (`ecc3c0de...` / `44873e34...`) ve kurulum içi `LICENSE`/`licenses/*`/`chmlib-ts`/`occt-import-js` + NSIS sessiz kurulum/açılış/kaldırma döngüsü doğrulandı.
 
 ## Sırada
 
@@ -233,8 +239,12 @@
 - Uygulama içi paketlenen sidecar araçları (`ffmpeg`, `ffprobe`, `exiftool`,
   `7z`) çıkarılmamış olup ImageMagick (`0 MiB` pakette; isteğe bağlı `.7z`
   11,64 MiB) kullanıcı onayıyla sonradan indirilir. `openanyfile-1.0.0-setup.exe`
-  NSIS yükleyicisi **163,81 MiB (171.771.096 bayt)**, `openanyfile-1.0.0-portable.exe`
-  **146,55 MiB (153.667.807 bayt)** boyutundadır.
+  NSIS yükleyicisi **164,00 MiB (171.968.050 bayt)**, `openanyfile-1.0.0-portable.exe`
+  **146,51 MiB (153.631.725 bayt)** boyutundadır.
+- `ffmpeg-static` (`ffmpeg.exe 6.1.1`) ve `ffprobe-static` (`ffprobe.exe 4.0.2`)
+  paketlenen Windows ikilileri `--enable-gpl --enable-version3` bayraklı GPLv3
+  derlemeleridir; ileride MIT dağıtımını sadeleştirmek için proje sahibinin
+  onayıyla isteğe bağlı indirmeye veya LGPL derlemeye taşınabilir.
 - Üretilen Windows `.exe` yükleyici ve portable çalıştırılabilirleri kod
   imzalama sertifikası olmadan oluşturulduğundan Windows SmartScreen uyarısı
   verebilir.

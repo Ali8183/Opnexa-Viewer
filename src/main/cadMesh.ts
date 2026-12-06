@@ -1,6 +1,7 @@
+import { existsSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { extname } from 'node:path'
+import { extname, join } from 'node:path'
 import type { OcctModule, OcctReadResult } from 'occt-import-js'
 import type { CadMeshDocument, CadMeshPart } from '../shared/types'
 
@@ -8,16 +9,26 @@ const MAX_CAD_MESH_BYTES = 32 * 1024 * 1024
 const MAX_CAD_MESH_TRIANGLES = 2_000_000
 const SUPPORTED_MESH_EXTENSIONS = new Set(['step', 'stp', 'iges', 'igs', 'brep'])
 
-const require = createRequire(import.meta.url)
+const nodeRequire = createRequire(import.meta.url)
 let occtPromise: Promise<OcctModule> | null = null
 
 async function getOcctModule(): Promise<OcctModule> {
   if (!occtPromise) {
     occtPromise = (async () => {
-      const initOcct = require('occt-import-js') as (options?: {
-        wasmBinary?: Uint8Array
-      }) => Promise<OcctModule>
-      const wasmPath = require.resolve('occt-import-js/dist/occt-import-js.wasm')
+      const resourcesPath = typeof process.resourcesPath === 'string' ? process.resourcesPath : null
+      const unpackedDist = resourcesPath
+        ? join(resourcesPath, 'app.asar.unpacked', 'node_modules', 'occt-import-js', 'dist')
+        : null
+      const unpackedJs = unpackedDist ? join(unpackedDist, 'occt-import-js.js') : null
+      const unpackedWasm = unpackedDist ? join(unpackedDist, 'occt-import-js.wasm') : null
+
+      const initOcct = nodeRequire(
+        unpackedJs && existsSync(unpackedJs) ? unpackedJs : 'occt-import-js'
+      ) as (options?: { wasmBinary?: Uint8Array }) => Promise<OcctModule>
+      const wasmPath =
+        unpackedWasm && existsSync(unpackedWasm)
+          ? unpackedWasm
+          : nodeRequire.resolve('occt-import-js/dist/occt-import-js.wasm')
       const wasmBinary = new Uint8Array(await readFile(wasmPath))
       return initOcct({ wasmBinary })
     })().catch((error) => {

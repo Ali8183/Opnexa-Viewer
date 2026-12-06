@@ -1,13 +1,50 @@
+import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
-import {
-  ChmFile,
-  chmReaderFromFile,
-  parseSystemInfo,
-  parseToc,
-  type ChmTocEntry,
-  type ChmUnitInfo
-} from 'chmlib-ts'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import type { ChmFile, ChmTocEntry, ChmUnitInfo } from 'chmlib-ts'
 import type { ChmDocument, ChmPageContent, ChmTocNode } from '../shared/types'
+
+type ChmlibModule = typeof import('chmlib-ts')
+
+let chmlibPromise: Promise<ChmlibModule> | null = null
+
+/** LGPL-2.1 `chmlib-ts` modülünü harici/unpacked dosya yolundan lazy yükler (kullanıcı değiştirebilir). */
+async function loadChmlib(): Promise<ChmlibModule> {
+  if (!chmlibPromise) {
+    chmlibPromise = (async () => {
+      const resourcesPath = typeof process.resourcesPath === 'string' ? process.resourcesPath : null
+      const candidates = [
+        resourcesPath
+          ? join(
+              resourcesPath,
+              'app.asar.unpacked',
+              'node_modules',
+              'chmlib-ts',
+              'dist',
+              'index.js'
+            )
+          : null,
+        resolve(
+          dirname(fileURLToPath(import.meta.url)),
+          '../../node_modules/chmlib-ts/dist/index.js'
+        ),
+        resolve('node_modules/chmlib-ts/dist/index.js')
+      ]
+      const entryPath = candidates
+        .filter((candidate): candidate is string => candidate !== null)
+        .find((candidate) => existsSync(candidate))
+      if (!entryPath) {
+        throw new Error('chmlib-ts modülü bulunamadı.')
+      }
+      return (await import(/* @vite-ignore */ pathToFileURL(entryPath).href)) as ChmlibModule
+    })().catch((error) => {
+      chmlibPromise = null
+      throw error
+    })
+  }
+  return chmlibPromise
+}
 
 const MAX_CHM_FILE_BYTES = 256 * 1024 * 1024
 const MAX_CHM_ENTRIES = 10_000
@@ -121,7 +158,13 @@ export async function openChmFile(filePath: string): Promise<ChmDocument> {
 
   let chm: ChmFile | null = null
   try {
-    chm = await ChmFile.open(chmReaderFromFile(filePath))
+    const {
+      ChmFile: ChmFileClass,
+      chmReaderFromFile,
+      parseSystemInfo,
+      parseToc
+    } = await loadChmlib()
+    chm = await ChmFileClass.open(chmReaderFromFile(filePath))
     const systemRaw = await chm.getSystemRaw()
     const systemInfo = systemRaw ? parseSystemInfo(systemRaw) : {}
 
@@ -242,7 +285,8 @@ export async function readChmPage(
 
   let chm: ChmFile | null = null
   try {
-    chm = await ChmFile.open(chmReaderFromFile(filePath))
+    const { ChmFile: ChmFileClass, chmReaderFromFile } = await loadChmlib()
+    chm = await ChmFileClass.open(chmReaderFromFile(filePath))
     const unit = await resolveChmEntry(chm, normalizedPath)
     if (!unit) {
       throw new Error(`CHM sayfası bulunamadı: ${normalizedPath}`)

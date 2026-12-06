@@ -1525,6 +1525,20 @@ test('renders CHM, DjVu, Blend, STEP 3D, PST and falls back on corrupt formats',
   await awaitNoConsoleErrors()
 })
 
+test('About dialog check-updates button reports unconfigured repo cleanly and Settings explains policy', async () => {
+  await page.getByRole('button', { name: 'Ayarlar', exact: true }).click()
+  await expect(page.getByTestId('settings-update-policy')).toContainText('Güncelleme denetimi')
+  await page.getByRole('button', { name: 'Kapat', exact: true }).click()
+
+  await page.getByRole('button', { name: 'Hakkında', exact: true }).click()
+  await page.getByTestId('check-updates-button').click()
+  await expect(page.getByTestId('update-check-status')).toContainText(
+    'Depo adresi yapılandırılmadı.'
+  )
+  await page.getByRole('button', { name: 'Kapat', exact: true }).click()
+  await awaitNoConsoleErrors()
+})
+
 function createMinimalChmFixture(): Buffer {
   const cword = (value: number): Buffer => {
     const bytes: number[] = []

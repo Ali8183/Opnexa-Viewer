@@ -42,7 +42,8 @@ import type {
   RecentEntry,
   ScientificDocument,
   StringsExtractionResult,
-  ToolStatusSummary
+  ToolStatusSummary,
+  UpdateCheckResult
 } from '../shared/types'
 
 declare global {
@@ -130,6 +131,8 @@ declare global {
       readMetadata(path: string): Promise<MetadataGroup[]>
       getToolStatuses(): Promise<ToolStatusSummary[]>
       getAboutInfo(): Promise<AboutInfo>
+      checkForUpdates(): Promise<UpdateCheckResult>
+      openReleasePage(url: string): Promise<void>
     }
   }
 }

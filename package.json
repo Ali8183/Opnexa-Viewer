@@ -1,6 +1,7 @@
 {
   "name": "openanyfile",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "Offline universal file viewer and analyzer for every file format.",
   "main": "./out/main/index.js",
   "author": "example.com",

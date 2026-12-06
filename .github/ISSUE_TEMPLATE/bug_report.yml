@@ -1,0 +1,41 @@
+name: Hata Bildirimi (Bug Report)
+description: OpenAnyFile içinde karşılaştığınız bir hatayı bildirin
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Gizlilik Uyarısı:** Lütfen kişisel veriler, gizli şirket belgeleri, parolalar, kimlik bilgileri veya özel anahtarlar içeren **hassas dosyaları buraya yüklemeyin**. Sorunlu dosyayı mümkünse küçültülmüş veya anonimleştirilmiş bir örnekle paylaşın.
+  - type: textarea
+    id: description
+    attributes:
+      label: Sorun Açıklaması
+      description: Ne olmasını bekliyordunuz ve gerçekte ne oldu?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: OpenAnyFile Sürümü ve İşletim Sistemi
+      placeholder: Örn. OpenAnyFile 1.0.0 — Windows 11 x64
+    validations:
+      required: true
+  - type: input
+    id: file_format
+    attributes:
+      label: Dosya Uzantısı / Formatı
+      placeholder: Örn. .step, .djvu, .xlsx
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Yeniden Üretme Adımları
+      description: Dosyayı açarken izlediğiniz adımlar veya gördüğünüz hata mesajı (kişisel dosya yolu/kullanıcı adı varsa gizleyin)
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy_check
+    attributes:
+      label: Gizlilik Onayı
+      options:
+        - label: Paylaştığım ekran görüntüsü/log/örnekte kişisel veya hassas veri bulunmadığını doğruladım.
+          required: true

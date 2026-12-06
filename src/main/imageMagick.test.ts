@@ -30,7 +30,7 @@ describe('ImageMagick integration', () => {
   })
 
   it('passes page selection and output paths as discrete arguments', () => {
-    const filename = '<USER_HOME>\\özel & ; "tiff".tif'
+    const filename = 'C:\\Users\\example\\özel & ; "tiff".tif'
     const args = buildImageMagickConvertArgs(filename, 'C:\\cache\\page.png', 2)
     expect(args).toContain(`${filename}[2]`)
     expect(args.at(-1)).toBe('C:\\cache\\page.png')

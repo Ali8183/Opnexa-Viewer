@@ -109,7 +109,13 @@ beforeEach(() => {
       chromiumVersion: '134',
       nodeVersion: '22',
       licensesMarkdown: ''
-    })
+    }),
+    checkForUpdates: vi.fn().mockResolvedValue({
+      status: 'not-configured',
+      currentVersion: '1.0.0',
+      message: 'Depo adresi yapılandırılmadı.'
+    }),
+    openReleasePage: vi.fn().mockResolvedValue(undefined)
   }
   Object.defineProperty(window, 'api', { configurable: true, value: api })
   Object.defineProperty(window.crypto, 'randomUUID', {

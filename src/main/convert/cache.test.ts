@@ -12,13 +12,15 @@ afterEach(async () => {
 
 describe('conversion cache', () => {
   it('keys cache entries by path, modification time, size, and output format', () => {
-    const identity = { path: '<USER_HOME>\\video.mkv', mtimeMs: 100, size: 20 }
+    const identity = { path: 'C:\\Users\\example\\video.mkv', mtimeMs: 100, size: 20 }
     const key = createCacheKey(identity, 'mp4')
     expect(key).toMatch(/^[a-f0-9]{64}$/)
     expect(createCacheKey(identity, 'mp4')).toBe(key)
     expect(createCacheKey({ ...identity, size: 21 }, 'mp4')).not.toBe(key)
     expect(createCacheKey({ ...identity, mtimeMs: 101 }, 'mp4')).not.toBe(key)
-    expect(createCacheKey({ ...identity, path: '<USER_HOME>\\other.mkv' }, 'mp4')).not.toBe(key)
+    expect(createCacheKey({ ...identity, path: 'C:\\Users\\example\\other.mkv' }, 'mp4')).not.toBe(
+      key
+    )
     expect(createCacheKey(identity, 'webm')).not.toBe(key)
   })
 

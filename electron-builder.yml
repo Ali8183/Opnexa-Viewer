@@ -51,7 +51,6 @@ files:
   - '!node_modules/pst-extractor/example/**'
   - '!node_modules/occt-import-js/occt-import-js/**'
   - '!node_modules/occt-import-js/tools/**'
-  - '!node_modules/chmlib-ts/**'
   - '!node_modules/djvu-rs/**'
 asarUnpack:
   - resources/**
@@ -60,13 +59,31 @@ asarUnpack:
   - node_modules/exiftool-vendored.exe/**
   - node_modules/exiftool-vendored.pl/**
   - node_modules/7zip-bin/**
+  - node_modules/chmlib-ts/**
+  - node_modules/occt-import-js/dist/**
 extraResources:
   - from: resources/imagemagick-policy
     to: imagemagick-policy
     filter:
       - '**/*'
+  - from: LICENSE
+    to: LICENSE
   - from: docs/THIRD_PARTY_LICENSES.md
     to: THIRD_PARTY_LICENSES.md
+  - from: node_modules/ffmpeg-static/ffmpeg.exe.LICENSE
+    to: licenses/ffmpeg-GPL-3.0.txt
+  - from: node_modules/chmlib-ts/COPYING
+    to: licenses/chmlib-ts-LGPL-2.1.txt
+  - from: node_modules/occt-import-js/dist/license.occt-import-js.txt
+    to: licenses/occt-import-js-LGPL-2.1.txt
+  - from: node_modules/occt-import-js/dist/license.occt.txt
+    to: licenses/occt-LGPL-2.1.txt
+  - from: node_modules/7zip-bin/LICENSE.txt
+    to: licenses/7zip-bin-LICENSE.txt
+  - from: node_modules/exiftool-vendored.exe/LICENSE
+    to: licenses/exiftool-vendored-LICENSE.txt
+  - from: node_modules/djvu-rs/LICENSE
+    to: licenses/djvu-rs-MIT.txt
 win:
   executableName: OpenAnyFile
   target:
@@ -117,7 +134,6 @@ win:
     - '!node_modules/pst-extractor/example/**'
     - '!node_modules/occt-import-js/occt-import-js/**'
     - '!node_modules/occt-import-js/tools/**'
-    - '!node_modules/chmlib-ts/**'
     - '!node_modules/djvu-rs/**'
     - '!node_modules/ffprobe-static/bin/darwin/**'
     - '!node_modules/ffprobe-static/bin/linux/**'

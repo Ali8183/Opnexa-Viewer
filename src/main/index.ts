@@ -44,6 +44,7 @@ import { parseExecutableFile } from './executable'
 import { openDiskImageFile } from './diskImage'
 import { openCadFile } from './cad'
 import { tessellateCadFile } from './cadMesh'
+import { checkForUpdates, openAllowedReleaseUrl } from './updateCheck'
 import { openScientificFile } from './scientific'
 import { openLegacyFormatFile } from './legacyFormats'
 import { readFolderChildren, resolvePathInsideRoot } from './folder'
@@ -765,6 +766,19 @@ if (gotSingleInstanceLock) {
           nodeVersion: process.versions.node ?? '',
           licensesMarkdown
         }
+      })
+
+      ipcMain.handle('app:checkForUpdates', async (event) => {
+        requireApplicationWindow(event.sender)
+        return checkForUpdates()
+      })
+
+      ipcMain.handle('app:openReleasePage', async (event, rawUrl: unknown) => {
+        requireApplicationWindow(event.sender)
+        if (typeof rawUrl !== 'string') {
+          throw new TypeError('Geçersiz indirme sayfası adresi.')
+        }
+        await openAllowedReleaseUrl(rawUrl)
       })
 
       ipcMain.handle('file:authorizeDrop', async (event, path: unknown) => {

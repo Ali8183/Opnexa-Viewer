@@ -93,6 +93,11 @@ export function SettingsModal({
           </label>
         </div>
 
+        <div className="settings-policy-note" data-testid="settings-update-policy">
+          <strong>{t('settings.updatePolicyTitle')}: </strong>
+          <span>{t('settings.updatePolicyBody')}</span>
+        </div>
+
         <footer className="settings-actions">
           <button type="button" onClick={onClearRecents}>
             {t('settings.clearRecents')}

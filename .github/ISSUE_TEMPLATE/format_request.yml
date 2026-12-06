@@ -1,0 +1,27 @@
+name: Format Desteği İsteği (Format Request)
+description: Yeni bir dosya uzantısı veya görüntüleyici desteği önerin
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Gizlilik Uyarısı:** Lütfen kişisel veri, müşteri bilgisi veya telifli/gizli içerik taşıyan gerçek dosyaları **yüklemeyin**. Yalnızca açık lisanslı ve anonimleştirilmiş küçük örnekler paylaşın.
+  - type: input
+    id: extension
+    attributes:
+      label: Dosya Uzantısı ve Format Adı
+      placeholder: Örn. .cdr (CorelDRAW), .vsdx
+    validations:
+      required: true
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Beklenen Görüntüleme Düzeyi
+      description: Tam görsel/etkileşimli önizleme mi yoksa başlık/tablo/metin çıkarımı mı bekleniyor?
+    validations:
+      required: true
+  - type: input
+    id: sample_source
+    attributes:
+      label: Açık Lisanslı Örnek Kaynağı (İsteğe Bağlı)
+      placeholder: Örn. MIT/CC0 lisanslı kamuya açık örnek bağlantısı

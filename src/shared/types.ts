@@ -701,6 +701,31 @@ export interface AboutInfo {
   licensesMarkdown: string
 }
 
+export type UpdateCheckResult =
+  | {
+      status: 'not-configured'
+      currentVersion: string
+      message: string
+    }
+  | {
+      status: 'up-to-date'
+      currentVersion: string
+      latestVersion: string
+      releaseUrl: string
+    }
+  | {
+      status: 'update-available'
+      currentVersion: string
+      latestVersion: string
+      releaseNotes: string
+      releaseUrl: string
+    }
+  | {
+      status: 'error'
+      currentVersion: string
+      message: string
+    }
+
 export interface TabViewState {
   zoom?: number
   scrollTop?: number

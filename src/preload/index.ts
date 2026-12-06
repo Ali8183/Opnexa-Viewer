@@ -43,7 +43,8 @@ import type {
   RecentEntry,
   ScientificDocument,
   StringsExtractionResult,
-  ToolStatusSummary
+  ToolStatusSummary,
+  UpdateCheckResult
 } from '../shared/types'
 
 // Custom APIs for renderer
@@ -191,7 +192,9 @@ const api = {
   readMetadata: (path: string): Promise<MetadataGroup[]> =>
     ipcRenderer.invoke('metadata:read', path),
   getToolStatuses: (): Promise<ToolStatusSummary[]> => ipcRenderer.invoke('tools:status'),
-  getAboutInfo: (): Promise<AboutInfo> => ipcRenderer.invoke('app:getAboutInfo')
+  getAboutInfo: (): Promise<AboutInfo> => ipcRenderer.invoke('app:getAboutInfo'),
+  checkForUpdates: (): Promise<UpdateCheckResult> => ipcRenderer.invoke('app:checkForUpdates'),
+  openReleasePage: (url: string): Promise<void> => ipcRenderer.invoke('app:openReleasePage', url)
 }
 
 const sandboxedElectronInfo = {

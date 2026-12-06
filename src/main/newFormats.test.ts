@@ -11,6 +11,169 @@ import { openAccessDatabase, readAccessDatabasePage } from './database'
 import { detectFormat } from './detect'
 import { openPstFile, readPstFolder, readPstMessage } from './pst'
 
+function rc4Xor(key: number[], data: Buffer): Buffer {
+  const s = Array.from({ length: 256 }, (_, i) => i)
+  let j = 0
+  for (let i = 0; i < 256; i += 1) {
+    j = (j + s[i] + key[i % key.length]) & 0xff
+    ;[s[i], s[j]] = [s[j], s[i]]
+  }
+  const out = Buffer.alloc(data.length)
+  let i = 0
+  j = 0
+  for (let k = 0; k < data.length; k += 1) {
+    i = (i + 1) & 0xff
+    j = (j + s[i]) & 0xff
+    ;[s[i], s[j]] = [s[j], s[i]]
+    out[k] = data[k] ^ s[(s[i] + s[j]) & 0xff]
+  }
+  return out
+}
+
+interface Jet4ColSpec {
+  name: string
+  type: number
+  size: number
+  fixed: boolean
+}
+
+function buildJet4TableDefPage(
+  pageBuf: Buffer,
+  rowCount: number,
+  usagePageRow: number,
+  cols: Jet4ColSpec[]
+): void {
+  pageBuf[0] = 0x02
+  pageBuf.writeUInt32LE(0, 4)
+  pageBuf.writeUInt32LE(rowCount, 16)
+  let fixedCount = 0
+  let varCount = 0
+  let fixedOffset = 0
+  const defs = cols.map((col, idx) => {
+    const varIdx = col.fixed ? 0 : varCount++
+    const fixIdx = col.fixed ? fixedOffset : 0
+    if (col.fixed) {
+      fixedCount += 1
+      fixedOffset += col.size
+    }
+    return { ...col, index: idx, varIdx, fixIdx }
+  })
+  void fixedCount
+  pageBuf.writeUInt16LE(varCount, 43)
+  pageBuf.writeUInt16LE(cols.length, 45)
+  pageBuf.writeInt32LE(0, 47)
+  pageBuf.writeInt32LE(0, 51)
+  pageBuf.writeUInt32LE(usagePageRow, 55)
+
+  let pos = 63
+  for (const col of defs) {
+    pageBuf.writeUInt8(col.type, pos)
+    pageBuf.writeUInt8(col.index, pos + 5)
+    pageBuf.writeUInt8(col.varIdx, pos + 7)
+    pageBuf.writeUInt8(col.fixed ? 0x01 : 0x02, pos + 15)
+    pageBuf.writeUInt16LE(col.fixIdx, pos + 21)
+    pageBuf.writeUInt16LE(col.size, pos + 23)
+    pos += 25
+  }
+  for (const col of defs) {
+    const nameBytes = Buffer.from(col.name, 'utf16le')
+    pageBuf.writeUInt16LE(nameBytes.length, pos)
+    nameBytes.copy(pageBuf, pos + 2)
+    pos += 2 + nameBytes.length
+  }
+}
+
+function encodeJet4Row(cols: Jet4ColSpec[], values: Array<number | string>): Buffer {
+  const fixedChunks: Buffer[] = []
+  const varChunks: Buffer[] = []
+  cols.forEach((col, i) => {
+    const val = values[i]
+    if (col.fixed) {
+      const b = Buffer.alloc(col.size)
+      if (col.type === 0x04) b.writeInt32LE(Number(val), 0)
+      else if (col.type === 0x03) b.writeInt16LE(Number(val), 0)
+      fixedChunks.push(b)
+    } else {
+      varChunks.push(Buffer.from(String(val), 'utf16le'))
+    }
+  })
+
+  const head = Buffer.alloc(2)
+  head.writeUInt16LE(cols.length, 0)
+  const fixedBuf = Buffer.concat(fixedChunks)
+  const varBuf = Buffer.concat(varChunks)
+
+  let varOffset = head.length + fixedBuf.length
+  const varOffsets: number[] = [varOffset]
+  for (const vc of varChunks) {
+    varOffset += vc.length
+    varOffsets.push(varOffset)
+  }
+
+  const varTable = Buffer.alloc((varChunks.length + 1) * 2 + 2)
+  for (let i = 0; i < varOffsets.length; i += 1) {
+    varTable.writeUInt16LE(varOffsets[i], varTable.length - 4 - i * 2)
+  }
+  varTable.writeUInt16LE(varChunks.length, varTable.length - 2)
+
+  const bitmaskLen = Math.ceil(cols.length / 8)
+  const nullMask = Buffer.alloc(bitmaskLen, 0xff)
+
+  return varChunks.length > 0
+    ? Buffer.concat([head, fixedBuf, varBuf, varTable, nullMask])
+    : Buffer.concat([head, fixedBuf, nullMask])
+}
+
+function buildJet4DataPage(pageBuf: Buffer, ownerPage: number, rows: Buffer[]): void {
+  pageBuf[0] = 0x01
+  pageBuf.writeUInt32LE(ownerPage, 4)
+  pageBuf.writeUInt16LE(rows.length, 12)
+  let endCursor = 4096
+  rows.forEach((row, i) => {
+    endCursor -= row.length
+    row.copy(pageBuf, endCursor)
+    pageBuf.writeUInt16LE(endCursor, 14 + i * 2)
+  })
+}
+
+function createMinimalJet4MdbBuffer(): Buffer {
+  const PAGE = 4096
+  const pages = Array.from({ length: 6 }, () => Buffer.alloc(PAGE, 0))
+
+  // Page 0: Database Definition Page
+  pages[0][0] = 0x00
+  Buffer.from('Standard Jet DB\0', 'ascii').copy(pages[0], 4)
+  pages[0][0x14] = 0x01 // Jet4
+  const zeroHeader = Buffer.alloc(128, 0)
+  rc4Xor([0xc7, 0xda, 0x39, 0x6b], zeroHeader).copy(pages[0], 0x18)
+
+  // Page 5: Usage Maps (Page 0..4 bitmap)
+  const msysUsage = Buffer.from([0x00, 0x00, 0x00, 0x00, 0x00, 0b0000_0010]) // Page 1
+  const itemsUsage = Buffer.from([0x00, 0x00, 0x00, 0x00, 0x00, 0b0001_0000]) // Page 4
+  buildJet4DataPage(pages[5], 0, [msysUsage, itemsUsage])
+
+  const msysCols: Jet4ColSpec[] = [
+    { name: 'Id', type: 0x04, size: 4, fixed: true },
+    { name: 'Type', type: 0x03, size: 2, fixed: true },
+    { name: 'Flags', type: 0x04, size: 4, fixed: true },
+    { name: 'Name', type: 0x0a, size: 256, fixed: false }
+  ]
+  buildJet4TableDefPage(pages[2], 1, (5 << 8) | 0, msysCols)
+  buildJet4DataPage(pages[1], 2, [encodeJet4Row(msysCols, [3, 1, 0, 'Items'])])
+
+  const itemsCols: Jet4ColSpec[] = [
+    { name: 'Id', type: 0x04, size: 4, fixed: true },
+    { name: 'Title', type: 0x0a, size: 120, fixed: false }
+  ]
+  buildJet4TableDefPage(pages[3], 2, (5 << 8) | 1, itemsCols)
+  buildJet4DataPage(pages[4], 3, [
+    encodeJet4Row(itemsCols, [1, 'Alpha Kaydı']),
+    encodeJet4Row(itemsCols, [2, 'Beta Örnek'])
+  ])
+
+  return Buffer.concat(pages)
+}
+
 function cword(value: number): Buffer {
   const bytes: number[] = []
   let remainder = BigInt(value)
@@ -263,6 +426,21 @@ describe('CHM, DjVu, Access MDB, PST/OST, Blend & STEP integration', () => {
     expect(tessellated.meshes.length).toBe(1)
     expect(tessellated.triangleCount).toBe(12)
     await expect(tessellateCadFile(join(dir, 'not-cad.txt'))).rejects.toThrow(TypeError)
+
+    const mdbPath = join(dir, 'sample.mdb')
+    await writeFile(mdbPath, createMinimalJet4MdbBuffer())
+    const mdbDoc = await openAccessDatabase(mdbPath)
+    expect(mdbDoc.format).toBe('access')
+    expect(mdbDoc.selectedTable).toBe('Items')
+    expect(mdbDoc.totalRows).toBe(2)
+    expect(mdbDoc.previewRows).toEqual([
+      { Id: 1, Title: 'Alpha Kaydı' },
+      { Id: 2, Title: 'Beta Örnek' }
+    ])
+
+    const mdbSearch = await readAccessDatabasePage(mdbPath, 'Items', 0, 'Beta')
+    expect(mdbSearch.totalRows).toBe(1)
+    expect(mdbSearch.rows[0]?.Title).toBe('Beta Örnek')
 
     const badMdb = join(dir, 'bad.mdb')
     await writeFile(badMdb, Buffer.from('\x00\x01\x00\x00Standard Jet DB\x00truncated'))
