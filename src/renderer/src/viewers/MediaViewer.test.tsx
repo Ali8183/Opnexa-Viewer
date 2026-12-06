@@ -93,7 +93,16 @@ beforeEach(() => {
       ]
     }),
     readMetadata: vi.fn().mockResolvedValue([]),
-    getToolStatuses: vi.fn().mockResolvedValue([])
+    getToolStatuses: vi.fn().mockResolvedValue([]),
+    getAboutInfo: vi.fn().mockResolvedValue({
+      name: 'OpenAnyFile',
+      version: '1.0.0',
+      description: 'Test',
+      electronVersion: '44',
+      chromiumVersion: '134',
+      nodeVersion: '22',
+      licensesMarkdown: ''
+    })
   }
   Object.defineProperty(window, 'api', { configurable: true, value: api })
   Object.defineProperty(window.crypto, 'randomUUID', {

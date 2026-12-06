@@ -2,7 +2,16 @@ import { createElement } from 'react'
 import type { DatabaseDocument, FileInfo, Viewer, ViewerContent } from '../../../shared/types'
 import { DatabaseViewerView } from './DatabaseViewer'
 
-const sqliteExtensions = new Set(['db', 'db3', 's3db', 'sl3', 'sqlite', 'sqlite3'])
+const sqliteExtensions = new Set([
+  'db',
+  'db3',
+  'gpkg',
+  'mbtiles',
+  's3db',
+  'sl3',
+  'sqlite',
+  'sqlite3'
+])
 
 export const DatabaseViewer: Viewer = {
   id: 'database',

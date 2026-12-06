@@ -1,5 +1,5 @@
-import { ElectronAPI } from '@electron-toolkit/preload'
 import type {
+  AboutInfo,
   AppSettings,
   ArchiveListing,
   CadDocument,
@@ -40,7 +40,11 @@ import type {
 
 declare global {
   interface Window {
-    electron: ElectronAPI
+    electron: {
+      process: {
+        versions: Record<string, string | undefined>
+      }
+    }
     api: {
       openFile(): Promise<FileInfo | null>
       openFiles(): Promise<FileInfo[]>
@@ -111,6 +115,7 @@ declare global {
       getMediaInfo(path: string): Promise<MediaProbeInfo>
       readMetadata(path: string): Promise<MetadataGroup[]>
       getToolStatuses(): Promise<ToolStatusSummary[]>
+      getAboutInfo(): Promise<AboutInfo>
     }
   }
 }

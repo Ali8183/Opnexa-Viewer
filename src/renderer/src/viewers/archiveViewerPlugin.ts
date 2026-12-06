@@ -2,8 +2,25 @@ import { createElement } from 'react'
 import type { ArchiveListing, FileInfo, Viewer } from '../../../shared/types'
 import { ArchiveViewerView } from './ArchiveViewer'
 
-const archiveExtensions = new Set(['zip', 'tar', 'tgz', '7z', 'rar'])
-const specialArchiveExtensions = new Set(['epub', 'cbz', 'cbr', 'kmz', '3mf', 'jar', 'apk'])
+const archiveExtensions = new Set([
+  'zip',
+  'tar',
+  'tgz',
+  'gz',
+  'bz2',
+  'tbz2',
+  'xz',
+  'txz',
+  'zst',
+  'lz4',
+  'arj',
+  'lzh',
+  'msix',
+  'appx',
+  '7z',
+  'rar'
+])
+const specialArchiveExtensions = new Set(['epub', 'cbz', 'cbr', 'kmz', '3mf', 'jar', 'war', 'apk'])
 
 export const ArchiveViewer: Viewer = {
   id: 'archive',

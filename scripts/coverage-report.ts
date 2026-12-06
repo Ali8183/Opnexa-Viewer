@@ -522,6 +522,10 @@ const OPTIONAL_OR_PARTIAL_HINTS: Record<string, { tier: CoverageTier; note: stri
     tier: 'Kısmi',
     note: 'LibreOffice isteğe bağlı bileşeni ile PDF dönüştürme + Hex fallback'
   },
+  odg: {
+    tier: 'Kısmi',
+    note: 'LibreOffice isteğe bağlı bileşeni ile PDF dönüştürme + Hex fallback'
+  },
   wps: {
     tier: 'Kısmi',
     note: 'LibreOffice isteğe bağlı bileşeni ile PDF dönüştürme + Hex fallback'
@@ -550,6 +554,7 @@ const OPTIONAL_OR_PARTIAL_HINTS: Record<string, { tier: CoverageTier; note: stri
   jxl: { tier: 'Kısmi', note: 'ImageMagick isteğe bağlı bileşeni ile PNG dönüştürme' },
   jp2: { tier: 'Kısmi', note: 'ImageMagick isteğe bağlı bileşeni ile PNG dönüştürme' },
   pcx: { tier: 'Kısmi', note: 'ImageMagick isteğe bağlı bileşeni ile PNG dönüştürme' },
+  wbmp: { tier: 'Kısmi', note: 'ImageMagick isteğe bağlı bileşeni ile PNG dönüştürme' },
   xbm: { tier: 'Kısmi', note: 'ImageMagick isteğe bağlı bileşeni ile PNG dönüştürme' },
   heic: { tier: 'Kısmi', note: 'ImageMagick isteğe bağlı bileşeni veya gömülü EXIF önizleme' },
   heif: { tier: 'Kısmi', note: 'ImageMagick isteğe bağlı bileşeni veya gömülü EXIF önizleme' },
@@ -591,8 +596,22 @@ const OPTIONAL_OR_PARTIAL_HINTS: Record<string, { tier: CoverageTier; note: stri
   avi: { tier: 'Kısmi', note: 'ffmpeg ile uyumlu akışa aktarım' },
   wmv: { tier: 'Kısmi', note: 'ffmpeg ile uyumlu akışa aktarım' },
   flv: { tier: 'Kısmi', note: 'ffmpeg ile uyumlu akışa aktarım' },
+  '3g2': { tier: 'Kısmi', note: 'ffmpeg ile uyumlu akışa aktarım' },
+  vob: { tier: 'Kısmi', note: 'ffmpeg ile uyumlu akışa aktarım' },
+  asf: { tier: 'Kısmi', note: 'ffmpeg ile uyumlu akışa aktarım' },
+  // Sıkıştırılmış arşiv varyantları (7-Zip ile listeleme)
+  gz: { tier: 'Kısmi', note: '7-Zip ile sıkıştırılmış tekil girdi listeleme' },
+  bz2: { tier: 'Kısmi', note: '7-Zip ile sıkıştırılmış tekil girdi listeleme' },
+  tbz2: { tier: 'Kısmi', note: '7-Zip ile tar.bz2 kapsayıcı listeleme' },
+  xz: { tier: 'Kısmi', note: '7-Zip ile sıkıştırılmış tekil girdi listeleme' },
+  txz: { tier: 'Kısmi', note: '7-Zip ile tar.xz kapsayıcı listeleme' },
+  zst: { tier: 'Kısmi', note: '7-Zip ile zstd içerik listeleme' },
+  lz4: { tier: 'Kısmi', note: '7-Zip / standart akış listeleme' },
+  arj: { tier: 'Kısmi', note: '7-Zip ile ARJ arşiv listeleme' },
+  lzh: { tier: 'Kısmi', note: '7-Zip ile LZH arşiv listeleme' },
   // Ağır/ikili dosya sistemleri & kısmi e-posta
   msg: { tier: 'Kısmi', note: 'OLE/CFB başlık ve gövde ayrıştırma' },
+  mbox: { tier: 'Kısmi', note: 'MBOX ileti sınırları ve başlık/özet tablosu' },
   qcow2: { tier: 'Kısmi', note: 'QCOW2 başlık ve sanal boyut analizi' },
   vmdk: { tier: 'Kısmi', note: 'VMDK tanımlayıcı/başlık analizi' },
   vdi: { tier: 'Kısmi', note: 'VDI başlık ve UUID analizi' },

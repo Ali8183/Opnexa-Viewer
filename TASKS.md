@@ -165,7 +165,40 @@
 - Kapsam matrisi: `scripts/coverage-report.ts` (`npm run coverage:report`) ile
   383 referans uzantı görüntüleyici kayıt defterine karşı tarandı ve sonuçlar
   [FORMAT_COVERAGE.md](<PROJECT_DIR>/docs/FORMAT_COVERAGE.md)
-  dosyasına yazıldı (`Tam: 162`, `Kısmi: 56`, `Sadece Analiz: 165`).
+  dosyasına yazıldı (başlangıç: `Tam: 162, Kısmi: 56, Sadece Analiz: 165`; kapsam
+  genişletme sonrası: **`Tam: 250, Kısmi: 78, Sadece Analiz: 55`**).
+- Kapsam boşluklarının doldurulması:
+  - En yaygın "Sadece Analiz" uzantıları için saf JS `NetpbmViewer` (`.pbm`,
+    `.pgm`, `.ppm`), `MboxViewer` (`.mbox`), genişletilmiş `TextViewer`
+    (+62 kod/konfigürasyon/yapı uzantısı), `ArchiveViewer` (`.gz`, `.bz2`,
+    `.tbz2`, `.xz`, `.txz`, `.zst`, `.lz4`, `.arj`, `.lzh`, `.msix`, `.appx`),
+    `ImageViewer` (`.jpe`, `.jfif`, `.cur`, `.psb`, `.nrw`, `.srf`, `.sr2`,
+    `.wbmp`), `MediaViewer` (`.m4v`, `.oga`, `.ogv`, `.aif`, `.3g2`, `.vob`,
+    `.asf`), `OfficeViewer` (`.docm`, `.dotx`, `.pptm`, `.xlsb`, `.dot`, `.xlt`,
+    `.pps`, `.odg`), `DatabaseViewer` (`.gpkg`, `.mbtiles`), `EbookViewer`
+    (`.azw`), `ScientificViewer` (`.fts`, `.dicom`), `SubtitleViewer`
+    (`.ssa`, `.sub`), `PlaylistViewer` (`.xspf`), `CertificateViewer` (`.der`)
+    ve `ExecutableViewer` (`.war`) eklendi.
+- Bilinen boşluklar & Sürüm 1.0 hazırlığı:
+  - Açık lisanslı `libheif` örnek `.heic` (`test-fixtures/sample.heic`, `718.114`
+    bayt, `LGPL-3.0-or-later`) ile ImageMagick gerçek HEIC -> PNG dekodlama
+    birim testi eklendi ve geçti.
+  - `ComponentManager` indirme motoruna HTTP `Range` (`206 Partial Content`, `416`
+    sıfırlama, kalıcı `.part` tamponu, akış SHA-256 doğrulama) devam ettirme
+    desteği eklendi ve yerel loopback birim testiyle doğrulandı.
+  - Uygulama `OpenAnyFile` v1.0.0 (`io.openanyfile.app`,
+    `src/shared/appMetadata.ts`) adına taşındı; `AboutModal` ile uygulama içi
+    sürüm + `THIRD_PARTY_LICENSES.md` görünümü eklendi; `README.md` yeniden
+    yazıldı.
+  - Electron pencere güvenliği sertleştirildi (`sandbox: true`,
+    `contextIsolation: true`, `nodeIntegration: false`, `webSecurity: true`,
+    `setWindowOpenHandler -> deny`), `monaco-editor` içindeki iç içe `dompurify`
+    açığı `overrides` ile giderilerek `npm audit --omit=dev` **0 açık** düzeye
+    indirildi; `security.test.ts` ve 50 senaryolu `robustness.test.ts` eklendi.
+  - Sürüm `1.0.0` NSIS kurulum paketi (`dist/openanyfile-1.0.0-setup.exe`,
+    `161,06 MiB` / `168.880.594` bayt) ile sessiz kurulum -> `OpenAnyFile.exe`
+    çalıştırma (pencere açılışı doğrulamalı) -> kapatma -> sessiz kaldırma yaşam
+    döngüsü doğrulandı.
 
 ## Sırada
 
@@ -178,9 +211,8 @@
 
 - Uygulama içi paketlenen sidecar araçları (`ffmpeg`, `ffprobe`, `exiftool`,
   `7z`) çıkarılmamış olup ImageMagick (`0 MiB` pakette; isteğe bağlı `.7z`
-  11,64 MiB) kullanıcı onayıyla sonradan indirilir. `dist/win-unpacked`
-  toplam boyutu 1.399,09 MiB'den **554,31 MiB**'ye, NSIS yükleyicisi
-  **161,05 MiB (168,88 MB)** değerine indirilmiştir.
+  11,64 MiB) kullanıcı onayıyla sonradan indirilir. `openanyfile-1.0.0-setup.exe`
+  NSIS yükleyicisi **161,06 MiB (168.880.594 bayt)** boyutundadır.
 - Üretilen Windows `.exe` yükleyici ve portable çalıştırılabilirleri kod
   imzalama sertifikası olmadan oluşturulduğundan Windows SmartScreen uyarısı
   verebilir.
@@ -188,17 +220,19 @@
   yapılandırılmıştır; çevrimdışı kullanımda veya kullanıcı indirmeyi reddederse
   hafif/FFmpeg desteği olmayan dosyalar HexViewer'a düşer.
 - `downloadarchive.documentfoundation.org` üzerinden LibreOffice 26.2.7.3 MSI
-  başlığı (`HTTP 200`, `373.121.024` bayt) ve `.msi.sha256` doğrulandı; ancak
-  bu ağda akış ~53,5 KB/s (~116 dk) ile sınırlandığı ve bölgesel yansı
-  `ftp.linux.org.tr` `ECONNRESET` verdiği için `RUN_REAL_LO_E2E=1` ile uçtan uca
-  tam MSI kurulumu tamamlanamadı.
+  (`373.121.024` bayt) arka plan göreviyle 1.272 sn (~21 dk) sürede gerçek ağdan
+  indirildi, SHA-256 (`480fecf7...`) doğrulandı ve `msiexec /a` kurulumu
+  tamamlandı (`installed: true`). Ancak dönüşüm kontrol betiği `%TEMP%` yolundan
+  `fflate` çözümleyemediği için gerçek `soffice.exe` DOCX/DOC dönüştürme
+  (`RUN_REAL_LO_E2E=1`) adımı bu oturumda yürütülmedi.
 - `pages`, `key`, `numbers`, `pub`, `wps` ve bazı Visio/Publisher içeriklerinin
   LibreOffice ile dönüştürülebilmesi belgedeki dosya özelliklerine bağlıdır;
   başarısız dönüşümlerde hata ve Hex fallback'i korunur.
-- ImageMagick 7.1.2-36 portable Windows x64 derlemesinde `TGA -> PNG` dönüşümü
-  doğrulandı, ancak sıfırdan test görseli üretmek için HEIC *kodlama* (encode)
-  delegate'i bulunmamaktadır (`no encode delegate for this image format 'HEIC'`).
-  Ayrıca RAW dosyalarının tamamında gömülü JPEG önizlemesi bulunmaz; Ghostscript
+- ImageMagick 7.1.2-36 portable Windows x64 derlemesinde `TGA -> PNG` ve açık
+  lisanslı `test-fixtures/sample.heic` (`libheif`, LGPL-3.0) ile `HEIC -> PNG`
+  dekodlama doğrulandı; ancak portable derlemede sıfırdan test görseli üretmek
+  için HEIC *kodlama* (encode) delegate'i yer almaz (`no encode delegate`).
+  RAW dosyalarının tamamında gömülü JPEG önizlemesi bulunmaz; Ghostscript
   isteğe bağlı bileşeni ise ilk açılışta kullanıcı onayıyla indirilir.
 - MOBI/AZW3/KF8 desteği parser'ın sağladığı bölüm HTML/metni ve içindekilerle
   sınırlıdır; DRM korumalı dosyalar güvenlik ve teknik kısıt nedeniyle açılmaz,

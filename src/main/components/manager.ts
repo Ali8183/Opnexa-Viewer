@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { createWriteStream } from 'node:fs'
-import { mkdir, readdir, rename, rm } from 'node:fs/promises'
-import { request as httpRequest, type IncomingMessage } from 'node:http'
+import { createReadStream, createWriteStream } from 'node:fs'
+import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises'
+import { request as httpRequest, type IncomingMessage, type OutgoingHttpHeaders } from 'node:http'
 import { request as httpsRequest } from 'node:https'
 import { dirname, join } from 'node:path'
 import { Transform } from 'node:stream'
@@ -227,80 +227,138 @@ export class ComponentManager {
     signal: AbortSignal | undefined,
     onProgress: (progress: ComponentProgress) => void
   ): Promise<void> {
+    const downloadsDir = join(this.componentsDirectory, '.downloads')
+    const partPath = join(downloadsDir, `${definition.id}-${definition.version}.part`)
+    await mkdir(downloadsDir, { recursive: true })
     let lastError: unknown
-    for (let attempt = 1; attempt <= MAX_DOWNLOAD_ATTEMPTS; attempt += 1) {
-      if (signal?.aborted) throw abortError(signal)
-      await rm(targetPath, { force: true })
-      try {
-        await this.downloadOnce(definition, targetPath, signal, onProgress)
-        return
-      } catch (error) {
-        lastError = error
-        await rm(targetPath, { force: true })
-        if (
-          signal?.aborted ||
-          !isRetryableDownloadError(error) ||
-          attempt === MAX_DOWNLOAD_ATTEMPTS
-        ) {
-          throw error
+    try {
+      for (let attempt = 1; attempt <= MAX_DOWNLOAD_ATTEMPTS; attempt += 1) {
+        if (signal?.aborted) throw abortError(signal)
+        try {
+          await this.downloadOnce(definition, partPath, targetPath, signal, onProgress)
+          return
+        } catch (error) {
+          lastError = error
+          if (
+            signal?.aborted ||
+            !isRetryableDownloadError(error) ||
+            attempt === MAX_DOWNLOAD_ATTEMPTS
+          ) {
+            await rm(partPath, { force: true })
+            throw error
+          }
+          const delayMs = this.allowHttpLoopbackForTests ? 50 * attempt : 1000 * attempt
+          await sleepWithAbort(delayMs, signal)
         }
-        const delayMs = this.allowHttpLoopbackForTests ? 50 * attempt : 1000 * attempt
-        await sleepWithAbort(delayMs, signal)
       }
+      throw lastError
+    } finally {
+      await rm(partPath, { force: true }).catch(() => undefined)
+      await rm(downloadsDir, { recursive: true, force: true }).catch(() => undefined)
     }
-    throw lastError
   }
 
   private async downloadOnce(
     definition: ComponentDefinition,
+    partPath: string,
     targetPath: string,
     signal: AbortSignal | undefined,
     onProgress: (progress: ComponentProgress) => void
   ): Promise<void> {
-    const response = await this.request(new URL(definition.url), definition, signal, 0)
-    if (response.statusCode !== 200) {
-      response.resume()
-      throw new Error(`Bileşen indirme isteği HTTP ${response.statusCode ?? 'hatası'} döndürdü.`)
+    let existingBytes = await getExistingFileSize(partPath)
+    if (existingBytes > definition.sizeBytes) {
+      await rm(partPath, { force: true })
+      existingBytes = 0
     }
 
-    const declaredLength = Number(response.headers['content-length'])
-    if (Number.isFinite(declaredLength) && declaredLength > definition.sizeBytes) {
-      response.destroy()
-      throw new RangeError('Bileşen indirme boyutu izin verilen sınırı aşıyor.')
-    }
+    if (existingBytes < definition.sizeBytes) {
+      const requestHeaders: OutgoingHttpHeaders =
+        existingBytes > 0 ? { Range: `bytes=${existingBytes}-` } : {}
+      let response = await this.request(
+        new URL(definition.url),
+        definition,
+        signal,
+        0,
+        requestHeaders
+      )
 
-    let receivedBytes = 0
-    const hash = createHash('sha256')
-    const progress = new Transform({
-      transform: (chunk: Buffer, _encoding, callback) => {
-        receivedBytes += chunk.length
-        if (receivedBytes > definition.sizeBytes) {
-          callback(new RangeError('Bileşen indirme boyutu izin verilen sınırı aşıyor.'))
-          return
-        }
-        hash.update(chunk)
-        const percent = Math.min(89, Math.floor((receivedBytes / definition.sizeBytes) * 89))
-        onProgress({ componentId: definition.id, percent })
-        callback(null, chunk)
+      if (response.statusCode === 416 && existingBytes > 0) {
+        response.resume()
+        await rm(partPath, { force: true })
+        existingBytes = 0
+        response = await this.request(new URL(definition.url), definition, signal, 0)
       }
-    })
 
-    await pipeline(response, progress, createWriteStream(targetPath, { flags: 'wx' }), {
-      signal
-    })
-    if (receivedBytes !== definition.sizeBytes) {
-      throw new Error('Bileşen indirme tamamlanmadı; alınan boyut beklenenle eşleşmiyor.')
+      if (response.statusCode !== 200 && response.statusCode !== 206) {
+        response.resume()
+        throw new Error(`Bileşen indirme isteği HTTP ${response.statusCode ?? 'hatası'} döndürdü.`)
+      }
+
+      const isPartial = existingBytes > 0 && response.statusCode === 206
+      if (isPartial) {
+        const contentRange = response.headers['content-range']
+        const rangeMatch =
+          typeof contentRange === 'string'
+            ? /^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i.exec(contentRange)
+            : null
+        if (!rangeMatch || Number(rangeMatch[1]) !== existingBytes) {
+          response.destroy()
+          await rm(partPath, { force: true })
+          throw new Error('Bileşen devam ettirme yanıtında geçersiz Content-Range başlığı var.')
+        }
+      } else {
+        existingBytes = 0
+      }
+
+      const declaredLength = Number(response.headers['content-length'])
+      if (
+        Number.isFinite(declaredLength) &&
+        existingBytes + declaredLength > definition.sizeBytes
+      ) {
+        response.destroy()
+        await rm(partPath, { force: true })
+        throw new RangeError('Bileşen indirme boyutu izin verilen sınırı aşıyor.')
+      }
+
+      let receivedBytes = existingBytes
+      const progress = new Transform({
+        transform: (chunk: Buffer, _encoding, callback) => {
+          receivedBytes += chunk.length
+          if (receivedBytes > definition.sizeBytes) {
+            callback(new RangeError('Bileşen indirme boyutu izin verilen sınırı aşıyor.'))
+            return
+          }
+          const percent = Math.min(89, Math.floor((receivedBytes / definition.sizeBytes) * 89))
+          onProgress({ componentId: definition.id, percent })
+          callback(null, chunk)
+        }
+      })
+
+      await pipeline(
+        response,
+        progress,
+        createWriteStream(partPath, { flags: isPartial ? 'a' : 'w' }),
+        { signal }
+      )
+      if (receivedBytes !== definition.sizeBytes) {
+        throw new Error('Bileşen indirme tamamlanmadı; alınan boyut beklenenle eşleşmiyor.')
+      }
     }
-    if (hash.digest('hex') !== definition.sha256) {
+
+    const digest = await computeFileSha256(partPath)
+    if (digest !== definition.sha256) {
+      await rm(partPath, { force: true })
       throw new Error('Bileşen SHA-256 doğrulaması başarısız oldu; indirme silindi.')
     }
+    await rename(partPath, targetPath)
   }
 
   private async request(
     url: URL,
     definition: ComponentDefinition,
     signal: AbortSignal | undefined,
-    redirects: number
+    redirects: number,
+    headers: OutgoingHttpHeaders = {}
   ): Promise<IncomingMessage> {
     this.validateUrl(url, definition)
     if (redirects > MAX_REDIRECTS) throw new Error('Bileşen indirmesi çok fazla yönlendirildi.')
@@ -309,8 +367,8 @@ export class ComponentManager {
     const response = await new Promise<IncomingMessage>((resolve, reject) => {
       const request =
         url.protocol === 'https:'
-          ? httpsRequest(url, { signal }, resolve)
-          : httpRequest(url, { signal }, resolve)
+          ? httpsRequest(url, { headers, signal }, resolve)
+          : httpRequest(url, { headers, signal }, resolve)
       request.setTimeout(30_000, () => {
         request.destroy(
           Object.assign(new Error('Bileşen indirme soket zaman aşımı.'), { code: 'ETIMEDOUT' })
@@ -324,7 +382,7 @@ export class ComponentManager {
     const location = response.headers.location
     response.resume()
     if (!location) throw new Error('Bileşen indirme yönlendirmesi hedef belirtmedi.')
-    return this.request(new URL(location, url), definition, signal, redirects + 1)
+    return this.request(new URL(location, url), definition, signal, redirects + 1, headers)
   }
 
   private async findExecutablePath(
@@ -420,4 +478,23 @@ function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
 
 function isMissingFile(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+}
+
+async function getExistingFileSize(path: string): Promise<number> {
+  try {
+    return (await stat(path)).size
+  } catch (error) {
+    if (isMissingFile(error)) return 0
+    throw error
+  }
+}
+
+function computeFileSha256(path: string): Promise<string> {
+  return new Promise((resolveHash, rejectHash) => {
+    const hash = createHash('sha256')
+    const stream = createReadStream(path)
+    stream.on('data', (chunk) => hash.update(chunk))
+    stream.on('error', rejectHash)
+    stream.on('end', () => resolveHash(hash.digest('hex')))
+  })
 }

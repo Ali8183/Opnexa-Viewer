@@ -87,12 +87,26 @@ async function createParser(
   extension: string,
   resourceDirectory: string
 ): Promise<EbookParserLike> {
-  if (extension === 'epub') return initEpubFile(filePath, resourceDirectory)
-  if (extension === 'mobi' || extension === 'azw3' || extension === 'kf8') {
+  if (extension === 'epub') {
+    await listArchiveEntries(filePath, 'zip')
+    return initEpubFile(filePath, resourceDirectory)
+  }
+  if (extension === 'mobi' || extension === 'azw' || extension === 'azw3' || extension === 'kf8') {
+    const info = await stat(filePath)
+    if (info.size < 78) {
+      throw new Error('Geçersiz veya kesik PalmDB/MOBI e-kitap başlığı.')
+    }
     if (await detectMobiDrm(filePath)) {
       throw new Error(
         'Bu e-kitap DRM (şifreleme) ile korunuyor ve okunamıyor. Şifresiz EPUB/MOBI/AZW3 kopyası kullanın.'
       )
+    }
+    if (extension === 'azw') {
+      try {
+        return await initMobiFile(filePath, resourceDirectory)
+      } catch {
+        return initKf8File(filePath, resourceDirectory)
+      }
     }
     return extension === 'mobi'
       ? initMobiFile(filePath, resourceDirectory)

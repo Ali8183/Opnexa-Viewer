@@ -272,16 +272,22 @@ export async function listArchiveEntries(
   }
 
   const normalizedExtension = extension.toLowerCase()
-  if (normalizedExtension === 'zip') return listZipEntries(path, maxEntries)
-  if (normalizedExtension === 'tar') return listTarEntries(path, false, maxEntries)
   if (
-    normalizedExtension === 'gz' ||
-    normalizedExtension === 'tgz' ||
-    normalizedExtension === 'tar.gz'
+    normalizedExtension === 'zip' ||
+    normalizedExtension === 'msix' ||
+    normalizedExtension === 'appx'
   ) {
+    return listZipEntries(path, maxEntries)
+  }
+  if (normalizedExtension === 'tar') return listTarEntries(path, false, maxEntries)
+  if (normalizedExtension === 'tgz' || normalizedExtension === 'tar.gz') {
     return listTarEntries(path, true, maxEntries)
   }
-  if (normalizedExtension === '7z' || normalizedExtension === 'rar') {
+  if (
+    ['gz', 'bz2', 'tbz2', 'xz', 'txz', 'zst', 'lz4', 'arj', 'lzh', '7z', 'rar'].includes(
+      normalizedExtension
+    )
+  ) {
     return listSevenZipEntries(path, maxEntries)
   }
   throw new Error(`Desteklenmeyen arşiv uzantısı: ${extension}`)

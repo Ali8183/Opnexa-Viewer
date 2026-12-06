@@ -49,6 +49,7 @@ import {
   searchFileBytes
 } from './analysis'
 import type {
+  AboutInfo,
   AppSettings,
   CadDocument,
   ComponentDownloadProgress,
@@ -78,6 +79,7 @@ import type {
   StringsExtractionResult,
   ToolStatusSummary
 } from '../shared/types'
+import { APP_METADATA } from '../shared/appMetadata'
 import { componentRegistry } from './components/registry'
 import type { ComponentDefinition, ComponentId } from './components/registry'
 
@@ -89,10 +91,13 @@ const rawImageExtensions = new Set([
   'cr3',
   'dng',
   'nef',
+  'nrw',
   'orf',
   'pef',
   'raf',
   'rw2',
+  'sr2',
+  'srf',
   'srw'
 ])
 const authorizedFiles = new Set<string>()
@@ -180,11 +185,15 @@ process.on('unhandledRejection', (reason) => {
 const mediaMimeTypes: Record<string, string> = {
   aac: 'audio/aac',
   ac3: 'audio/ac3',
+  aif: 'audio/aiff',
+  aiff: 'audio/aiff',
   amr: 'audio/amr',
+  asf: 'video/x-ms-asf',
   avi: 'video/x-msvideo',
   flv: 'video/x-flv',
   flac: 'audio/flac',
   m4a: 'audio/mp4',
+  m4v: 'video/x-m4v',
   mov: 'video/quicktime',
   mkv: 'video/x-matroska',
   mp3: 'audio/mpeg',
@@ -192,9 +201,13 @@ const mediaMimeTypes: Record<string, string> = {
   mp4: 'video/mp4',
   mpg: 'video/mpeg',
   mpeg: 'video/mpeg',
+  oga: 'audio/ogg',
   ogg: 'audio/ogg',
+  ogv: 'video/ogg',
   opus: 'audio/ogg',
   ts: 'video/mp2t',
+  vob: 'video/dvd',
+  '3g2': 'video/3gpp2',
   '3gp': 'video/3gpp',
   wav: 'audio/wav',
   webm: 'video/webm',
@@ -486,12 +499,16 @@ function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 1120,
     height: 760,
+    title: APP_METADATA.name,
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true
     }
   })
 
@@ -504,8 +521,7 @@ function createWindow(): void {
     mainWindow?.show()
   })
 
-  mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+  mainWindow.webContents.setWindowOpenHandler(() => {
     return { action: 'deny' }
   })
 
@@ -556,7 +572,7 @@ if (gotSingleInstanceLock) {
       componentManager = buildComponentManager(componentDirectory)
 
       // Set app user model id for windows
-      electronApp.setAppUserModelId('com.electron')
+      electronApp.setAppUserModelId(APP_METADATA.appId)
 
       // Default open or close DevTools by F12 in development
       // and ignore CommandOrControl + R in production.
@@ -718,6 +734,28 @@ if (gotSingleInstanceLock) {
         }
       })
 
+      ipcMain.handle('app:getAboutInfo', async (event): Promise<AboutInfo> => {
+        requireApplicationWindow(event.sender)
+        const licensePath = app.isPackaged
+          ? join(process.resourcesPath, 'THIRD_PARTY_LICENSES.md')
+          : resolve(__dirname, '../../docs/THIRD_PARTY_LICENSES.md')
+        let licensesMarkdown = 'Üçüncü taraf lisans dosyası bulunamadı.'
+        try {
+          licensesMarkdown = await readFile(licensePath, 'utf8')
+        } catch {
+          // Dev/paket yolları okunamazsa varsayılan mesaj korunur
+        }
+        return {
+          name: APP_METADATA.name,
+          version: APP_METADATA.version,
+          description: APP_METADATA.description,
+          electronVersion: process.versions.electron ?? '',
+          chromiumVersion: process.versions.chrome ?? '',
+          nodeVersion: process.versions.node ?? '',
+          licensesMarkdown
+        }
+      })
+
       ipcMain.handle('file:authorizeDrop', async (event, path: unknown) => {
         if (!BrowserWindow.fromWebContents(event.sender)) {
           throw new Error('Bu pencere dosya seçmeye yetkili değil.')
@@ -794,7 +832,9 @@ if (gotSingleInstanceLock) {
         const authorizedPath = requireAuthorizedPath(path)
         const extension = extname(authorizedPath).slice(1).toLowerCase()
         if (extension === 'parquet') return openParquetDatabase(authorizedPath)
-        if (['db', 'db3', 's3db', 'sl3', 'sqlite', 'sqlite3'].includes(extension)) {
+        if (
+          ['db', 'db3', 'gpkg', 'mbtiles', 's3db', 'sl3', 'sqlite', 'sqlite3'].includes(extension)
+        ) {
           return openSqliteDatabase(authorizedPath)
         }
         throw new TypeError('Desteklenen veritabanı biçimi değil.')
@@ -812,7 +852,7 @@ if (gotSingleInstanceLock) {
           requireApplicationWindow(event.sender)
           const authorizedPath = requireAuthorizedPath(path)
           if (
-            !['db', 'db3', 's3db', 'sl3', 'sqlite', 'sqlite3'].includes(
+            !['db', 'db3', 'gpkg', 'mbtiles', 's3db', 'sl3', 'sqlite', 'sqlite3'].includes(
               extname(authorizedPath).slice(1).toLowerCase()
             )
           ) {

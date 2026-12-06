@@ -220,4 +220,34 @@ describe('ComponentManager', () => {
     expect(status.installed).toBe(true)
     expect(calls).toBe(2)
   })
+
+  it('resumes interrupted downloads with HTTP Range (206 Partial Content) and verifies full SHA-256', async () => {
+    const seenRanges: Array<string | undefined> = []
+    respond = (request, response) => {
+      const rangeHeader = request.headers.range
+      seenRanges.push(rangeHeader)
+      if (!rangeHeader) {
+        response.writeHead(200, {
+          'content-length': payload.length,
+          'accept-ranges': 'bytes'
+        })
+        response.write(payload.subarray(0, 10))
+        setTimeout(() => response.destroy(), 20)
+        return
+      }
+      const match = /^bytes=(\d+)-$/.exec(rangeHeader)
+      const start = match ? Number(match[1]) : 0
+      const slice = payload.subarray(start)
+      response.writeHead(206, {
+        'content-length': slice.length,
+        'content-range': `bytes ${start}-${payload.length - 1}/${payload.length}`
+      })
+      response.end(slice)
+    }
+
+    const status = await manager().install('libreoffice')
+    expect(status.installed).toBe(true)
+    expect(seenRanges).toEqual([undefined, 'bytes=10-'])
+    await expect(readdir(root)).resolves.toEqual(['libreoffice'])
+  })
 })

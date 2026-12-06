@@ -6,7 +6,9 @@ import { parseFfprobeOutput } from './ffprobe'
 import { runExecutable } from '../tools/run'
 
 const videoExtensions = new Set([
+  '3g2',
   '3gp',
+  'asf',
   'avi',
   'flv',
   'm4v',
@@ -17,6 +19,7 @@ const videoExtensions = new Set([
   'mpeg',
   'mts',
   'm2ts',
+  'ogv',
   'ts',
   'vob',
   'webm',
@@ -24,6 +27,7 @@ const videoExtensions = new Set([
 ])
 const audioExtensions = new Set([
   'ac3',
+  'aif',
   'aiff',
   'amr',
   'aac',
@@ -31,6 +35,7 @@ const audioExtensions = new Set([
   'm4a',
   'mp2',
   'mp3',
+  'oga',
   'ogg',
   'opus',
   'wav',

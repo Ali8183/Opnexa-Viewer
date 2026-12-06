@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import { electronAPI } from '@electron-toolkit/preload'
 import type {
+  AboutInfo,
   AppSettings,
   ArchiveListing,
   CadDocument,
@@ -172,19 +172,27 @@ const api = {
   getMediaInfo: (path: string): Promise<MediaProbeInfo> => ipcRenderer.invoke('media:probe', path),
   readMetadata: (path: string): Promise<MetadataGroup[]> =>
     ipcRenderer.invoke('metadata:read', path),
-  getToolStatuses: (): Promise<ToolStatusSummary[]> => ipcRenderer.invoke('tools:status')
+  getToolStatuses: (): Promise<ToolStatusSummary[]> => ipcRenderer.invoke('tools:status'),
+  getAboutInfo: (): Promise<AboutInfo> => ipcRenderer.invoke('app:getAboutInfo')
 }
 
-// Use `contextBridge` APIs to expose Electron APIs to
-// renderer only if context isolation is enabled, otherwise
-// just add to the DOM global.
+const sandboxedElectronInfo = {
+  process: {
+    versions: {
+      electron: process.versions.electron ?? '',
+      chrome: process.versions.chrome ?? '',
+      node: process.versions.node ?? ''
+    }
+  }
+}
+
 if (process.contextIsolated) {
   try {
-    contextBridge.exposeInMainWorld('electron', electronAPI)
+    contextBridge.exposeInMainWorld('electron', sandboxedElectronInfo)
     contextBridge.exposeInMainWorld('api', api)
   } catch (error) {
     console.error(error)
   }
 } else {
-  Object.assign(window, { electron: electronAPI, api })
+  Object.assign(window, { electron: sandboxedElectronInfo, api })
 }

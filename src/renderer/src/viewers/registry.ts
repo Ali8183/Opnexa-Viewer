@@ -32,6 +32,8 @@ import { HtmlPreviewViewer } from './htmlPreviewViewerPlugin'
 import { NotebookViewer } from './notebookViewerPlugin'
 import { LogViewer } from './logViewerPlugin'
 import { DiffViewer } from './diffViewerPlugin'
+import { NetpbmViewer } from './netpbmViewerPlugin'
+import { MboxViewer } from './mboxViewerPlugin'
 
 export interface ViewerRegistry {
   registerViewer(viewer: Viewer): void
@@ -70,6 +72,7 @@ export const registerViewer = defaultRegistry.registerViewer
 export const getViewer = defaultRegistry.getViewer
 
 registerViewer(ImageViewer)
+registerViewer(NetpbmViewer)
 registerViewer(PostScriptViewer)
 registerViewer(SvgViewer)
 registerViewer(GISViewer)
@@ -93,6 +96,7 @@ registerViewer(DiskImageViewer)
 registerViewer(TorrentViewer)
 registerViewer(CalendarContactViewer)
 registerViewer(EmailViewer)
+registerViewer(MboxViewer)
 registerViewer(PlistViewer)
 registerViewer(ShortcutConfigViewer)
 registerViewer(CertificateViewer)

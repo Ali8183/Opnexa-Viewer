@@ -669,9 +669,13 @@ export function parseSubtitleText(text: string, ext: string): LegacyDocument {
   const normalized = ext.toLowerCase()
   const rows: string[][] = []
 
-  if (normalized === 'ass') {
+  if (text.includes('\u0000')) {
+    throw new Error('İkili altyazı dosyası metin olarak açılamıyor; Hex görünümünü kullanın.')
+  }
+
+  if (normalized === 'ass' || normalized === 'ssa') {
     if (!text.includes('[Events]') && !text.includes('Dialogue:')) {
-      throw new Error('Geçerli ASS altyazı bölümü bulunamadı.')
+      throw new Error('Geçerli ASS/SSA altyazı bölümü bulunamadı.')
     }
     let idx = 1
     for (const line of text.split(/\r?\n/)) {
@@ -687,6 +691,32 @@ export function parseSubtitleText(text: string, ext: string): LegacyDocument {
           .replace(/\\N/g, ' ')
           .trim()
         rows.push([String(idx++), start, end, content])
+      }
+      if (rows.length >= MAX_TABLE_ROWS) break
+    }
+  } else if (normalized === 'sub') {
+    let idx = 1
+    const lines = text.split(/\r?\n/)
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i].trim()
+      const microdvd = /^\{(\d+)\}\{(\d+)\}(.*)$/.exec(line)
+      if (microdvd) {
+        rows.push([
+          String(idx++),
+          `kare ${microdvd[1]}`,
+          `kare ${microdvd[2]}`,
+          microdvd[3].replace(/\|/g, ' ').trim()
+        ])
+      } else {
+        const subviewer = /^(\d{2}:\d{2}:\d{2}\.\d+),(\d{2}:\d{2}:\d{2}\.\d+)$/.exec(line)
+        if (subviewer) {
+          const captionLines: string[] = []
+          while (i + 1 < lines.length && lines[i + 1].trim() !== '') {
+            i += 1
+            captionLines.push(lines[i].trim())
+          }
+          rows.push([String(idx++), subviewer[1], subviewer[2], captionLines.join(' ')])
+        }
       }
       if (rows.length >= MAX_TABLE_ROWS) break
     }
@@ -732,7 +762,30 @@ export function parsePlaylistText(text: string, ext: string): LegacyDocument {
     .map((l) => l.trim())
     .filter(Boolean)
 
-  if (normalized === 'pls') {
+  if (normalized === 'xspf') {
+    if (/<!DOCTYPE|<!ENTITY/i.test(text)) {
+      throw new Error('XSPF içinde DTD/harici varlık bildirimi güvenlik nedeniyle engellendi.')
+    }
+    const parser = new XMLParser({ ignoreAttributes: true, processEntities: false })
+    const parsed = parser.parse(text) as {
+      playlist?: { trackList?: { track?: unknown } }
+    }
+    const rawTracks = parsed?.playlist?.trackList?.track
+    const trackList = Array.isArray(rawTracks) ? rawTracks : rawTracks ? [rawTracks] : []
+    for (const entry of trackList.slice(0, MAX_TABLE_ROWS)) {
+      if (typeof entry !== 'object' || entry === null) continue
+      const rec = entry as Record<string, unknown>
+      const title = typeof rec.title === 'string' ? rec.title : '—'
+      const duration =
+        typeof rec.duration === 'number'
+          ? `${Math.round(rec.duration / 1000)} sn`
+          : typeof rec.duration === 'string'
+            ? rec.duration
+            : '—'
+      const loc = typeof rec.location === 'string' ? rec.location : '—'
+      rows.push([title, duration, loc])
+    }
+  } else if (normalized === 'pls') {
     if (!lines.some((l) => l.toLowerCase() === '[playlist]')) {
       throw new Error('Geçerli PLS ([playlist]) başlığı bulunamadı.')
     }
@@ -782,6 +835,55 @@ export function parsePlaylistText(text: string, ext: string): LegacyDocument {
   }
 }
 
+export function parseMboxText(text: string): LegacyDocument {
+  const chunks = text.split(/(?:^|\r?\n)From (?=\S)/)
+  const messages = chunks.slice(1, 201)
+  if (messages.length === 0 && !text.startsWith('From ')) {
+    throw new Error('Geçerli MBOX ileti sınırı ("From ") bulunamadı.')
+  }
+
+  const rows: string[][] = []
+  messages.forEach((rawMessage, index) => {
+    const splitMatch = /\r?\n\r?\n/.exec(rawMessage)
+    const headerBlock = splitMatch ? rawMessage.slice(0, splitMatch.index) : rawMessage
+    const bodyBlock = splitMatch ? rawMessage.slice(splitMatch.index + splitMatch[0].length) : ''
+    let fromVal = '—'
+    let subjectVal = '(Konu yok)'
+    let dateVal = '—'
+    for (const line of headerBlock.split(/\r?\n/)) {
+      const colon = line.indexOf(':')
+      if (colon <= 0) continue
+      const key = line.slice(0, colon).trim().toLowerCase()
+      const value = line.slice(colon + 1).trim()
+      if (key === 'from' && fromVal === '—') fromVal = value
+      else if (key === 'subject' && subjectVal === '(Konu yok)') subjectVal = value
+      else if (key === 'date' && dateVal === '—') dateVal = value
+    }
+    const snippet = bodyBlock.replace(/\s+/g, ' ').trim().slice(0, 120) || '—'
+    rows.push([String(index + 1), fromVal, subjectVal, dateVal, snippet])
+  })
+
+  if (rows.length === 0) {
+    throw new Error('MBOX arşivinde görüntülenecek ileti bulunamadı.')
+  }
+
+  return {
+    kind: 'legacy',
+    subKind: 'email-archive',
+    title: 'MBOX E-Posta Arşivi',
+    summary: [
+      { key: 'Listelenen İleti', value: String(rows.length) },
+      { key: 'Durum', value: chunks.length - 1 > 200 ? 'İlk 200 ileti gösteriliyor' : 'Tam liste' }
+    ],
+    table: {
+      columns: ['#', 'Gönderen', 'Konu', 'Tarih', 'Özet'],
+      rows,
+      truncated: chunks.length - 1 > 200
+    },
+    warnings: ['Uzak görseller ve betikler yüklenmez; yalnızca düz metin başlık/özet gösterilir.']
+  }
+}
+
 export async function openLegacyFormatFile(filePath: string): Promise<LegacyDocument> {
   const ext = extname(filePath).slice(1).toLowerCase()
 
@@ -803,17 +905,19 @@ export async function openLegacyFormatFile(filePath: string): Promise<LegacyDocu
   if (ext === 'ics') return parseCalendarOrContactText(decodeText(buf).text, false)
   if (ext === 'vcf') return parseCalendarOrContactText(decodeText(buf).text, true)
   if (ext === 'eml') return parseEmlText(decodeText(buf).text)
+  if (ext === 'mbox') return parseMboxText(decodeText(buf).text)
   if (ext === 'msg') return parseMsgBuffer(buf)
   if (ext === 'plist') return parsePlistBuffer(buf)
   if (ext === 'reg') return parseRegistryText(decodeText(buf).text)
   if (ext === 'lnk') return parseLnkBuffer(buf)
   if (ext === 'url' || ext === 'desktop') return parseShortcutIniText(decodeText(buf).text, ext)
-  if (ext === 'pem' || ext === 'crt' || ext === 'cer') return parseCertificateBuffer(buf)
+  if (ext === 'pem' || ext === 'crt' || ext === 'cer' || ext === 'der')
+    return parseCertificateBuffer(buf)
   if (ext === 'har') return parseHarText(decodeText(buf).text)
   if (ext === 'jsonl' || ext === 'ndjson') return parseJsonlText(decodeText(buf).text)
-  if (ext === 'srt' || ext === 'vtt' || ext === 'ass')
+  if (ext === 'srt' || ext === 'vtt' || ext === 'ass' || ext === 'ssa' || ext === 'sub')
     return parseSubtitleText(decodeText(buf).text, ext)
-  if (ext === 'm3u' || ext === 'm3u8' || ext === 'pls')
+  if (ext === 'm3u' || ext === 'm3u8' || ext === 'pls' || ext === 'xspf')
     return parsePlaylistText(decodeText(buf).text, ext)
 
   throw new TypeError(`Desteklenmeyen dosya uzantısı (${basename(filePath)}).`)

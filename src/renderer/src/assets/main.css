@@ -1490,3 +1490,51 @@ button:hover {
 .tree-val {
   color: var(--ev-c-text-2);
 }
+
+.about-dialog {
+  width: min(760px, 92vw);
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.about-summary {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.about-desc,
+.about-runtimes {
+  color: var(--ev-c-text-2);
+  font-size: 12px;
+}
+
+.about-licenses {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  flex: 1;
+}
+
+.about-licenses-text {
+  padding: 12px;
+  border: 1px solid var(--ev-c-gray-2);
+  border-radius: 6px;
+  background: var(--color-background);
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow: auto;
+  max-height: 46vh;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.netpbm-canvas {
+  image-rendering: pixelated;
+  max-width: 100%;
+  max-height: 75vh;
+}

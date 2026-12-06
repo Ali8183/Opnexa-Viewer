@@ -1,5 +1,5 @@
-appId: com.electron.app
-productName: files
+appId: io.openanyfile.app
+productName: OpenAnyFile
 compression: maximum
 electronLanguages:
   - tr
@@ -26,6 +26,7 @@ files:
   - '!e2e/**'
   - '!e2e-screenshots/**'
   - '!test-results/**'
+  - '!test-fixtures/**'
   - '!node_modules/**/*.map'
   - '!node_modules/**/*.d.ts'
   - '!node_modules/**/*.d.mts'
@@ -59,8 +60,10 @@ extraResources:
     to: imagemagick-policy
     filter:
       - '**/*'
+  - from: docs/THIRD_PARTY_LICENSES.md
+    to: THIRD_PARTY_LICENSES.md
 win:
-  executableName: files
+  executableName: OpenAnyFile
   target:
     - nsis
     - portable
@@ -84,6 +87,7 @@ win:
     - '!e2e/**'
     - '!e2e-screenshots/**'
     - '!test-results/**'
+    - '!test-fixtures/**'
     - '!node_modules/**/*.map'
     - '!node_modules/**/*.d.ts'
     - '!node_modules/**/*.d.mts'

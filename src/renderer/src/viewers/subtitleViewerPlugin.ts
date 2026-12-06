@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import type { FileInfo, LegacyDocument, Viewer, ViewerContent } from '../../../shared/types'
 import { LegacyFormatView } from './LegacyFormatView'
 
-const subtitleExtensions = new Set(['srt', 'vtt', 'ass'])
+const subtitleExtensions = new Set(['srt', 'vtt', 'ass', 'ssa', 'sub'])
 
 export const SubtitleViewer: Viewer = {
   id: 'subtitle',

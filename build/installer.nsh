@@ -23,7 +23,7 @@
       ${NSD_Check} $OpenWithCheckbox
     ${EndIf}
 
-    ${NSD_CreateLabel} 0 36u 100% 36u "Bu secenek yalnizca sag tik -> Birlikte Ac listesine Every File Type Open uygulamasini ekler. Mevcut dosya iliskilendirmelerinizi degistirmez."
+    ${NSD_CreateLabel} 0 36u 100% 36u "Bu secenek yalnizca sag tik -> Birlikte Ac listesine OpenAnyFile uygulamasini ekler. Mevcut dosya iliskilendirmelerinizi degistirmez."
     Pop $1
 
     nsDialogs::Show
@@ -36,11 +36,11 @@
 
 !macro customInstall
   ${If} $RegisterOpenWith == ${BST_CHECKED}
-    WriteRegStr HKCU "Software\Classes\Applications\files.exe\shell\open\command" "" '"$INSTDIR\files.exe" "%1"'
-    WriteRegStr HKCU "Software\Classes\Applications\files.exe" "FriendlyAppName" "Every File Type Open"
+    WriteRegStr HKCU "Software\Classes\Applications\OpenAnyFile.exe\shell\open\command" "" '"$INSTDIR\OpenAnyFile.exe" "%1"'
+    WriteRegStr HKCU "Software\Classes\Applications\OpenAnyFile.exe" "FriendlyAppName" "OpenAnyFile"
   ${EndIf}
 !macroend
 
 !macro customUnInstall
-  DeleteRegKey HKCU "Software\Classes\Applications\files.exe"
+  DeleteRegKey HKCU "Software\Classes\Applications\OpenAnyFile.exe"
 !macroend

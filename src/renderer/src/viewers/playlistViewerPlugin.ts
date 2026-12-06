@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import type { FileInfo, LegacyDocument, Viewer, ViewerContent } from '../../../shared/types'
 import { LegacyFormatView } from './LegacyFormatView'
 
-const playlistExtensions = new Set(['m3u', 'm3u8', 'pls'])
+const playlistExtensions = new Set(['m3u', 'm3u8', 'pls', 'xspf'])
 
 export const PlaylistViewer: Viewer = {
   id: 'playlist',

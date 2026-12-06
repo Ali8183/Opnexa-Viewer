@@ -132,4 +132,19 @@ describe('ImageMagick integration', () => {
       })
     ).rejects.toThrow(/not authorized.*LABEL/i)
   }, 30_000)
+
+  it('decodes the open-licensed HEIC test fixture via ImageMagick into a real PNG preview', async () => {
+    const heicFixturePath = resolve('test-fixtures/sample.heic')
+    const converted = await convertImageMagickFile(heicFixturePath, 0, {
+      cache: new ConversionCache(join(directory, 'cache-heic')),
+      runtime
+    })
+    const pngBytes = await readFile(converted.path)
+    expect(converted.pageCount).toBeGreaterThanOrEqual(1)
+    expect(converted.pageIndex).toBe(0)
+    expect(pngBytes.length).toBeGreaterThan(1000)
+    expect(pngBytes.subarray(0, 8)).toEqual(
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+    )
+  }, 30_000)
 })

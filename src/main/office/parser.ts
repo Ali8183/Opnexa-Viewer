@@ -160,22 +160,22 @@ export async function parseOfficeDocument(
   }
 
   const extension = extname(filePath).slice(1).toLowerCase()
-  if (extension === 'docx') await inspectOfficeArchive(filePath)
-  if (extension === 'docx') {
+  if (extension === 'docx' || extension === 'docm' || extension === 'dotx') {
+    await inspectOfficeArchive(filePath)
     const result = await mammoth.convertToHtml({ path: filePath })
     if (Buffer.byteLength(result.value, 'utf8') > MAX_DOCX_HTML_BYTES) {
       throw new RangeError('DOCX HTML önizlemesi 20 MB sınırını aşıyor.')
     }
     return { kind: 'docx', html: result.value }
   }
-  if (['xlsx', 'xls', 'xlsm', 'ods', 'csv', 'tsv'].includes(extension)) {
+  if (['xlsx', 'xls', 'xlsm', 'xlsb', 'xlt', 'ods', 'csv', 'tsv'].includes(extension)) {
     if (fileInfo.size > MAX_SPREADSHEET_FILE_BYTES) {
       throw new RangeError('Tablo dosyası 100 MB ayrıştırma sınırını aşıyor.')
     }
-    if (['xlsx', 'xlsm', 'ods'].includes(extension)) await inspectOfficeArchive(filePath)
+    if (['xlsx', 'xlsm', 'xlsb', 'ods'].includes(extension)) await inspectOfficeArchive(filePath)
     return parseWorkbook(filePath)
   }
-  if (extension === 'pptx') return parsePresentation(filePath)
+  if (extension === 'pptx' || extension === 'pptm') return parsePresentation(filePath)
   if (extension === 'rtf') return parseRtfDocument(filePath)
   return null
 }

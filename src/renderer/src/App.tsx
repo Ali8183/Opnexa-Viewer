@@ -8,6 +8,7 @@ import type {
   Viewer,
   ViewerContent
 } from '../../shared/types'
+import { AboutModal } from './components/AboutModal'
 import { ComponentManagerPanel } from './components/ComponentManagerPanel'
 import { FolderExplorer } from './components/FolderExplorer'
 import { SettingsModal } from './components/SettingsModal'
@@ -86,6 +87,7 @@ function App(): React.JSX.Element {
   const [componentsOpen, setComponentsOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [aboutOpen, setAboutOpen] = useState(false)
   const [shellActionError, setShellActionError] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [globalError, setGlobalError] = useState<string | null>(null)
@@ -199,6 +201,7 @@ function App(): React.JSX.Element {
       setComponentsOpen(false)
       setSettingsOpen(false)
       setShortcutsOpen(false)
+      setAboutOpen(false)
       setShellActionError(null)
       let currentNow = Date.now()
       setTabsState((prev) => {
@@ -596,6 +599,13 @@ function App(): React.JSX.Element {
           >
             ?
           </button>
+          <button
+            type="button"
+            aria-expanded={aboutOpen}
+            onClick={() => setAboutOpen((open) => !open)}
+          >
+            {t('toolbar.about')}
+          </button>
         </div>
       </nav>
 
@@ -672,6 +682,7 @@ function App(): React.JSX.Element {
       {shortcutsOpen && (
         <ShortcutsModal language={settings.language} onClose={() => setShortcutsOpen(false)} />
       )}
+      {aboutOpen && <AboutModal language={settings.language} onClose={() => setAboutOpen(false)} />}
 
       <div className={`workspace-shell${activeFolder ? ' with-folder' : ''}`}>
         {activeFolder && (

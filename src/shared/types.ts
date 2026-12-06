@@ -504,6 +504,7 @@ export type LegacyDocument =
         | 'jsonl'
         | 'subtitle'
         | 'playlist'
+        | 'email-archive'
       title: string
       summary: LegacyKeyValue[]
       table?: LegacyTableData
@@ -580,6 +581,16 @@ export interface MemoryStats {
   heapTotal: number
   heapUsed: number
   external: number
+}
+
+export interface AboutInfo {
+  name: string
+  version: string
+  description: string
+  electronVersion: string
+  chromiumVersion: string
+  nodeVersion: string
+  licensesMarkdown: string
 }
 
 export interface TabViewState {

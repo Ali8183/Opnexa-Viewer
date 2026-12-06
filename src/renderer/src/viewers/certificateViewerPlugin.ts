@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import type { FileInfo, LegacyDocument, Viewer, ViewerContent } from '../../../shared/types'
 import { LegacyFormatView } from './LegacyFormatView'
 
-const certExtensions = new Set(['pem', 'crt', 'cer'])
+const certExtensions = new Set(['pem', 'crt', 'cer', 'der'])
 
 export const CertificateViewer: Viewer = {
   id: 'certificate',

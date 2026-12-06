@@ -1166,7 +1166,7 @@ export async function parseExecutableFile(filePath: string): Promise<ExecutableD
     buffer.length >= 4 &&
     buffer[0] === 0x50 &&
     buffer[1] === 0x4b &&
-    (extension === 'jar' || extension === 'apk')
+    (extension === 'jar' || extension === 'war' || extension === 'apk')
   ) {
     return parseJarOrApkFile(filePath, extension === 'apk')
   }
@@ -1214,7 +1214,7 @@ export async function parseExecutableFile(filePath: string): Promise<ExecutableD
     }
   }
 
-  if (extension === 'jar' || extension === 'apk') {
+  if (extension === 'jar' || extension === 'war' || extension === 'apk') {
     return parseJarOrApkFile(filePath, extension === 'apk')
   }
 

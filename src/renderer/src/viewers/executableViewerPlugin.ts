@@ -15,6 +15,7 @@ const executableExtensions = new Set([
   'wasm',
   'class',
   'jar',
+  'war',
   'apk',
   'dex'
 ])
@@ -28,7 +29,12 @@ export const ExecutableViewer: Viewer = {
     const extension = file.extension.toLowerCase()
     if (file.detectionSource === 'magic') {
       if (file.detectedFormat && executableMagicFormats.has(file.detectedFormat)) return 95
-      if (file.detectedFormat === 'zip' && (extension === 'jar' || extension === 'apk')) return 95
+      if (
+        file.detectedFormat === 'zip' &&
+        (extension === 'jar' || extension === 'war' || extension === 'apk')
+      ) {
+        return 95
+      }
     }
     return executableExtensions.has(extension) ? 60 : 0
   },

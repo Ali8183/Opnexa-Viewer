@@ -1,11 +1,17 @@
+import { APP_METADATA } from '../../shared/appMetadata'
+
 export const translations = {
   tr: {
-    'app.title': 'Every File Type Open',
+    'app.title': APP_METADATA.name,
     'toolbar.openFile': 'Dosya Aç',
     'toolbar.openFolder': 'Klasör Aç',
     'toolbar.components': 'Bileşenler',
     'toolbar.settings': 'Ayarlar',
     'toolbar.shortcuts': 'Kısayollar',
+    'toolbar.about': 'Hakkında',
+    'about.title': 'Uygulama Hakkında',
+    'about.versionLabel': 'Sürüm',
+    'about.licensesTitle': 'Üçüncü Taraf Araçlar ve Lisans Bildirimleri',
     'tabs.listLabel': 'Açık dosyalar',
     'tabs.close': 'Sekmeyi kapat',
     'tabs.loading': 'Yükleniyor',
@@ -79,12 +85,16 @@ export const translations = {
       'Görüntüleyici beklenmedik bir hata verdi; sekme Analiz (Hex) görünümüne geçirildi.'
   },
   en: {
-    'app.title': 'Every File Type Open',
+    'app.title': APP_METADATA.name,
     'toolbar.openFile': 'Open File',
     'toolbar.openFolder': 'Open Folder',
     'toolbar.components': 'Components',
     'toolbar.settings': 'Settings',
     'toolbar.shortcuts': 'Shortcuts',
+    'toolbar.about': 'About',
+    'about.title': 'About OpenAnyFile',
+    'about.versionLabel': 'Version',
+    'about.licensesTitle': 'Third-Party Tools and License Notices',
     'tabs.listLabel': 'Open files',
     'tabs.close': 'Close tab',
     'tabs.loading': 'Loading',

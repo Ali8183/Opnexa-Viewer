@@ -295,6 +295,17 @@ endsolid triangle
     'sample.eps',
     '%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 100 100\nshowpage\n%%EOF\n'
   )
+  paths.ppm = await writeFixture(
+    'sample.ppm',
+    Buffer.concat([
+      Buffer.from('P6 2 2 255\n', 'ascii'),
+      Buffer.from([255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0])
+    ])
+  )
+  paths.mbox = await writeFixture(
+    'sample.mbox',
+    'From alice@example.com Sat Dec 06 10:00:00 2026\nFrom: Alice <alice@example.com>\nSubject: E2E MBOX İleti\nDate: Sat, 6 Dec 2026\n\nMerhaba E2E mbox özeti\n'
+  )
   paths.wav = await writeFixture('sample.wav', createWaveFile())
   const ffmpegPath = appRequire('ffmpeg-static') as string
   const exifToolPath = appRequire('exiftool-vendored.exe') as string
@@ -1248,12 +1259,28 @@ test('EPS file prompts for Ghostscript component and falls back to HexViewer', a
   await expect(page.locator('.postscript-component-prompt')).toContainText(
     'Bu dosya için Ghostscript'
   )
-  await page
-    .locator('.postscript-component-prompt')
-    .getByRole('button', { name: 'Hex olarak aç', exact: true })
-    .click()
+  await page.getByRole('button', { name: 'Hex olarak aç', exact: true }).click()
   await expect(page.locator('.file-info-bar')).toContainText('Görüntüleyici: HexViewer')
   await expect(page.locator('.hex-viewer')).toBeVisible()
+  await awaitNoConsoleErrors()
+})
+
+test('Netpbm (.ppm), MBOX (.mbox) and 1.0 About/Licenses dialog render cleanly', async () => {
+  await dropFile(fixtures.ppm, 'netpbm-ppm', 'NetpbmViewer')
+  await expect(page.locator('.netpbm-viewer')).toContainText('P6')
+  await expect(page.locator('.netpbm-canvas')).toBeVisible()
+
+  await dropFile(fixtures.mbox, 'mbox-archive', 'MboxViewer')
+  await expect(page.locator('.legacy-viewer')).toContainText('E2E MBOX İleti')
+
+  await page.getByRole('button', { name: 'Hakkında', exact: true }).click()
+  const aboutDialog = page.getByRole('dialog', { name: 'Uygulama Hakkında' })
+  await expect(aboutDialog).toBeVisible()
+  await expect(aboutDialog).toContainText('OpenAnyFile')
+  await expect(aboutDialog).toContainText('1.0.0')
+  await expect(aboutDialog.getByTestId('about-licenses-text')).toContainText('FFmpeg')
+  await expect(aboutDialog.getByTestId('about-licenses-text')).toContainText('Ghostscript')
+  await aboutDialog.getByRole('button', { name: 'Kapat' }).click()
   await awaitNoConsoleErrors()
 })
 

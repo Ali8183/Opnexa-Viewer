@@ -185,16 +185,22 @@ export function parseHdf5Buffer(buf: Buffer, filename = 'data.h5'): ScientificDo
   if (buf.length < 8 || !buf.subarray(0, 8).equals(HDF5_MAGIC)) {
     throw new Error('Geçerli HDF5 süperblok imzası bulunamadı.')
   }
-  const ab = Uint8Array.from(buf).buffer
-  const file = new hdf5.File(ab, filename)
-  const { nodes, truncated, globalAttributes } = collectHdf5Nodes(file)
-  return {
-    kind: 'scientific',
-    format: 'HDF5',
-    version: 'HDF5',
-    nodes,
-    truncated,
-    globalAttributes
+  try {
+    const ab = Uint8Array.from(buf).buffer
+    const file = new hdf5.File(ab, filename)
+    const { nodes, truncated, globalAttributes } = collectHdf5Nodes(file)
+    return {
+      kind: 'scientific',
+      format: 'HDF5',
+      version: 'HDF5',
+      nodes,
+      truncated,
+      globalAttributes
+    }
+  } catch (error) {
+    throw error instanceof Error
+      ? error
+      : new Error(`HDF5 dosyası ayrıştırılamadı: ${String(error)}`)
   }
 }
 
@@ -867,10 +873,10 @@ export async function openScientificFile(filePath: string): Promise<ScientificDo
       truncated: false
     }
   }
-  if (extension === 'fits' || extension === 'fit') {
+  if (extension === 'fits' || extension === 'fit' || extension === 'fts') {
     return parseFitsBuffer(buf)
   }
-  if (extension === 'dcm') {
+  if (extension === 'dcm' || extension === 'dicom') {
     return parseDicomBuffer(buf)
   }
 

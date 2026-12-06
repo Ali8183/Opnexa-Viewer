@@ -2,7 +2,7 @@ import { createElement } from 'react'
 import type { ComicBook, EbookDocument, FileInfo, Viewer } from '../../../shared/types'
 import { EbookViewerView } from './EbookViewer'
 
-const ebookExtensions = new Set(['epub', 'mobi', 'azw3', 'kf8', 'fb2', 'cbz', 'cbr'])
+const ebookExtensions = new Set(['epub', 'mobi', 'azw', 'azw3', 'kf8', 'fb2', 'cbz', 'cbr'])
 
 function isEbookContent(content: unknown): content is EbookDocument | ComicBook {
   return (
