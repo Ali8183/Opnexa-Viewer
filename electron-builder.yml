@@ -48,6 +48,11 @@ files:
   - '!node_modules/dompurify/**'
   - '!node_modules/dxf-parser/**'
   - '!node_modules/buffer/**'
+  - '!node_modules/pst-extractor/example/**'
+  - '!node_modules/occt-import-js/occt-import-js/**'
+  - '!node_modules/occt-import-js/tools/**'
+  - '!node_modules/chmlib-ts/**'
+  - '!node_modules/djvu-rs/**'
 asarUnpack:
   - resources/**
   - node_modules/ffmpeg-static/**
@@ -109,6 +114,11 @@ win:
     - '!node_modules/dompurify/**'
     - '!node_modules/dxf-parser/**'
     - '!node_modules/buffer/**'
+    - '!node_modules/pst-extractor/example/**'
+    - '!node_modules/occt-import-js/occt-import-js/**'
+    - '!node_modules/occt-import-js/tools/**'
+    - '!node_modules/chmlib-ts/**'
+    - '!node_modules/djvu-rs/**'
     - '!node_modules/ffprobe-static/bin/darwin/**'
     - '!node_modules/ffprobe-static/bin/linux/**'
     - '!node_modules/ffprobe-static/bin/win32/ia32/**'

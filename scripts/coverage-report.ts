@@ -582,11 +582,18 @@ const OPTIONAL_OR_PARTIAL_HINTS: Record<string, { tier: CoverageTier; note: stri
     tier: 'Kısmi',
     note: 'Sürüm başlığı, ExifTool metadata ve gömülü küçük resim (tam CAD yok)'
   },
-  step: { tier: 'Kısmi', note: 'STEP metin başlığı ve varlık istatistiği (3B B-Rep render yok)' },
-  stp: { tier: 'Kısmi', note: 'STEP metin başlığı ve varlık istatistiği (3B B-Rep render yok)' },
-  iges: { tier: 'Kısmi', note: 'IGES başlık/bölüm özeti (3B B-Rep render yok)' },
-  igs: { tier: 'Kısmi', note: 'IGES başlık/bölüm özeti (3B B-Rep render yok)' },
-  brep: { tier: 'Kısmi', note: 'BREP metin başlığı özeti (3B B-Rep render yok)' },
+  blend: {
+    tier: 'Kısmi',
+    note: 'BlendViewer ile başlık, gömülü TEST küçük resmi ve ID/SDNA blok yapısı (tam 3B sahne yok)'
+  },
+  mdb: {
+    tier: 'Kısmi',
+    note: 'mdb-reader ile salt okunur tablo listesi ve sayfalı satır görünümü (şifreli veritabanlar hariç)'
+  },
+  accdb: {
+    tier: 'Kısmi',
+    note: 'mdb-reader ile salt okunur tablo listesi ve sayfalı satır görünümü (şifreli veritabanlar hariç)'
+  },
   pkl: { tier: 'Kısmi', note: 'Güvenli opcode analizi (kod çalıştırmadan şema inceleme)' },
   pickle: { tier: 'Kısmi', note: 'Güvenli opcode analizi (kod çalıştırmadan şema inceleme)' },
   feather: { tier: 'Kısmi', note: 'Arrow/Feather şema ve ayak bilgisi inceleme' },

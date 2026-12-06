@@ -34,6 +34,10 @@ import { LogViewer } from './logViewerPlugin'
 import { DiffViewer } from './diffViewerPlugin'
 import { NetpbmViewer } from './netpbmViewerPlugin'
 import { MboxViewer } from './mboxViewerPlugin'
+import { ChmViewer } from './chmViewerPlugin'
+import { DjvuViewer } from './djvuViewerPlugin'
+import { PstViewer } from './pstViewerPlugin'
+import { BlendViewer } from './blendViewerPlugin'
 
 export interface ViewerRegistry {
   registerViewer(viewer: Viewer): void
@@ -97,6 +101,10 @@ registerViewer(TorrentViewer)
 registerViewer(CalendarContactViewer)
 registerViewer(EmailViewer)
 registerViewer(MboxViewer)
+registerViewer(PstViewer)
+registerViewer(ChmViewer)
+registerViewer(DjvuViewer)
+registerViewer(BlendViewer)
 registerViewer(PlistViewer)
 registerViewer(ShortcutConfigViewer)
 registerViewer(CertificateViewer)

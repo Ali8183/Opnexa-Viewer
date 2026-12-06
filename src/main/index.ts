@@ -30,10 +30,20 @@ import { openOfficeFile } from './office/service'
 import { openPostScriptFile } from './ghostscript'
 import { readModelAsset, readModelFile } from './modelFiles'
 import { inspectGISFile, openGISFile } from './gis'
-import { openParquetDatabase, openSqliteDatabase, readSqliteDatabasePage } from './database'
+import {
+  openAccessDatabase,
+  openParquetDatabase,
+  openSqliteDatabase,
+  readAccessDatabasePage,
+  readSqliteDatabasePage
+} from './database'
+import { openBlendFile } from './blend'
+import { openChmFile, readChmPage } from './chm'
+import { openPstFile, readPstFolder, readPstMessage } from './pst'
 import { parseExecutableFile } from './executable'
 import { openDiskImageFile } from './diskImage'
 import { openCadFile } from './cad'
+import { tessellateCadFile } from './cadMesh'
 import { openScientificFile } from './scientific'
 import { openLegacyFormatFile } from './legacyFormats'
 import { readFolderChildren, resolvePathInsideRoot } from './folder'
@@ -833,6 +843,7 @@ if (gotSingleInstanceLock) {
         const authorizedPath = requireAuthorizedPath(path)
         const extension = extname(authorizedPath).slice(1).toLowerCase()
         if (extension === 'parquet') return openParquetDatabase(authorizedPath)
+        if (extension === 'mdb' || extension === 'accdb') return openAccessDatabase(authorizedPath)
         if (
           ['db', 'db3', 'gpkg', 'mbtiles', 's3db', 'sl3', 'sqlite', 'sqlite3'].includes(extension)
         ) {
@@ -852,12 +863,16 @@ if (gotSingleInstanceLock) {
         ): Promise<DatabasePage> => {
           requireApplicationWindow(event.sender)
           const authorizedPath = requireAuthorizedPath(path)
+          const extension = extname(authorizedPath).slice(1).toLowerCase()
+          if (extension === 'mdb' || extension === 'accdb') {
+            return readAccessDatabasePage(authorizedPath, tableName, page, search)
+          }
           if (
             !['db', 'db3', 'gpkg', 'mbtiles', 's3db', 'sl3', 'sqlite', 'sqlite3'].includes(
-              extname(authorizedPath).slice(1).toLowerCase()
+              extension
             )
           ) {
-            throw new TypeError('Sayfalı satır okuma yalnızca SQLite için desteklenir.')
+            throw new TypeError('Sayfalı satır okuma yalnızca SQLite ve Access için desteklenir.')
           }
           return readSqliteDatabasePage(authorizedPath, tableName, page, search)
         }
@@ -888,6 +903,41 @@ if (gotSingleInstanceLock) {
         requireApplicationWindow(event.sender)
         const authorizedPath = requireAuthorizedPath(path)
         return openCadFile(authorizedPath, resolveToolPath('exiftool', getToolRuntime()))
+      })
+
+      ipcMain.handle('cad:tessellate', async (event, path: unknown) => {
+        requireApplicationWindow(event.sender)
+        return tessellateCadFile(requireAuthorizedPath(path))
+      })
+
+      ipcMain.handle('chm:open', async (event, path: unknown) => {
+        requireApplicationWindow(event.sender)
+        return openChmFile(requireAuthorizedPath(path))
+      })
+
+      ipcMain.handle('chm:readPage', async (event, path: unknown, entryPath: unknown) => {
+        requireApplicationWindow(event.sender)
+        return readChmPage(requireAuthorizedPath(path), entryPath)
+      })
+
+      ipcMain.handle('pst:open', async (event, path: unknown) => {
+        requireApplicationWindow(event.sender)
+        return openPstFile(requireAuthorizedPath(path))
+      })
+
+      ipcMain.handle('pst:readFolder', async (event, path: unknown, folderId: unknown) => {
+        requireApplicationWindow(event.sender)
+        return readPstFolder(requireAuthorizedPath(path), folderId)
+      })
+
+      ipcMain.handle('pst:readMessage', async (event, path: unknown, messageId: unknown) => {
+        requireApplicationWindow(event.sender)
+        return readPstMessage(requireAuthorizedPath(path), messageId)
+      })
+
+      ipcMain.handle('blend:open', async (event, path: unknown) => {
+        requireApplicationWindow(event.sender)
+        return openBlendFile(requireAuthorizedPath(path))
       })
 
       ipcMain.handle(

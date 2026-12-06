@@ -109,8 +109,7 @@ export function parseStepIgesBrepHeader(
     return {
       format: 'STEP',
       version: schemaMatch ? schemaMatch[1].replace(/['"]/g, '').trim() : 'ISO-10303-21',
-      notice:
-        'STEP 3B katı model geometrisi için isteğe bağlı opencascade.js bileşeni gerekir; yalnızca başlık bilgileri gösteriliyor.',
+      notice: null,
       fields
     }
   }
@@ -135,8 +134,7 @@ export function parseStepIgesBrepHeader(
     return {
       format: 'IGES',
       version: 'IGES (Initial Graphics Exchange Specification)',
-      notice:
-        'IGES 3B model geometrisi için isteğe bağlı opencascade.js bileşeni gerekir; yalnızca başlık bilgileri gösteriliyor.',
+      notice: null,
       fields
     }
   }
@@ -150,8 +148,7 @@ export function parseStepIgesBrepHeader(
     return {
       format: 'BREP',
       version: lines[1]?.trim() || 'OpenCASCADE BREP',
-      notice:
-        'BREP 3B geometri çizimi için isteğe bağlı opencascade.js bileşeni gerekir; yalnızca başlık bilgileri gösteriliyor.',
+      notice: null,
       fields: lines
         .slice(0, 6)
         .map((line, index) => ({ key: `Başlık Satırı ${index + 1}`, value: line.trim() }))

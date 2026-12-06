@@ -3,7 +3,11 @@ import type {
   AboutInfo,
   AppSettings,
   ArchiveListing,
+  BlendDocument,
   CadDocument,
+  CadMeshDocument,
+  ChmDocument,
+  ChmPageContent,
   ComponentDownloadProgress,
   ConversionProgress,
   ConvertedMedia,
@@ -33,6 +37,9 @@ import type {
   OptionalComponentId,
   OptionalComponentStatus,
   PostScriptPreview,
+  PstDocument,
+  PstMessageDetail,
+  PstMessageSummary,
   RecentEntry,
   ScientificDocument,
   StringsExtractionResult,
@@ -98,6 +105,17 @@ const api = {
   openDiskImage: (path: string): Promise<DiskImageDocument> =>
     ipcRenderer.invoke('diskImage:open', path),
   openCad: (path: string): Promise<CadDocument> => ipcRenderer.invoke('cad:open', path),
+  tessellateCad: (path: string): Promise<CadMeshDocument> =>
+    ipcRenderer.invoke('cad:tessellate', path),
+  openChm: (path: string): Promise<ChmDocument> => ipcRenderer.invoke('chm:open', path),
+  readChmPage: (path: string, entryPath: string): Promise<ChmPageContent> =>
+    ipcRenderer.invoke('chm:readPage', path, entryPath),
+  openPst: (path: string): Promise<PstDocument> => ipcRenderer.invoke('pst:open', path),
+  readPstFolder: (path: string, folderId: string): Promise<PstMessageSummary[]> =>
+    ipcRenderer.invoke('pst:readFolder', path, folderId),
+  readPstMessage: (path: string, messageId: string): Promise<PstMessageDetail> =>
+    ipcRenderer.invoke('pst:readMessage', path, messageId),
+  openBlend: (path: string): Promise<BlendDocument> => ipcRenderer.invoke('blend:open', path),
   openScientific: (path: string): Promise<ScientificDocument> =>
     ipcRenderer.invoke('scientific:open', path),
   openLegacy: (path: string): Promise<LegacyDocument> => ipcRenderer.invoke('legacy:open', path),

@@ -19,6 +19,12 @@ binary ve codec yapılandırmasının lisans yükümlülükleri ayrıca incelenm
 | LibreOffice 26.2.7             | MPL-2.0                                               | Yaklaşık 356 MiB Windows x64 MSI, kullanıcı onayıyla resmi Document Foundation kaynağından indirilir. SHA-256 `480fecf759fc6393bd614fbf43753eb95a8198fc1a065d41b727e3b664cd1e59`; checksum sonrası `msiexec /a` ile kullanıcı bileşen klasörüne çıkarılır, sistem geneline kurulmaz. MSI içindeki lisans ve telif bildirimleri korunmalıdır. |
 | Ghostscript 10.08.0 (`gs10080`) | **AGPL-3.0-or-later** (ticari kullanım için Artifex lisansı) | Yaklaşık 62 MiB Windows x64 kurulum paketi, yalnızca kullanıcı onayıyla resmi `ArtifexSoftware/ghostpdl-downloads` GitHub kaynağından indirilir (`52a91b8bf09298788d7a57b9206127026c23eacd75405f0a131e26dc381dce50`) ve `7zip-bin` ile kullanıcı bileşen klasörüne açılır. Uygulama paketine gömülmez; çalıştırılırken `-dSAFER` zorunlu tutulur ve `-dNOSAFER` engellenir. Dağıtım veya türev çalışma koşullarında AGPLv3 yükümlülükleri dikkate alınmalıdır. |
 | `libheif` örnek HEIC (`test-fixtures/sample.heic`) | LGPL-3.0-or-later | Yalnızca birim testleri için `https://raw.githubusercontent.com/strukturag/libheif/master/examples/example.heic` adresinden alınan örnek dosya (`!test-fixtures/**` ile son kullanıcı dağıtım paketine dahil edilmez). |
+| `djvu-rs` 0.46.0 | MIT | Saf Rust tabanlı DjVu WebAssembly ayrıştırıcı ve sayfa oluşturucu. Yerel bundle içinde dağıtılır, ağ erişimi kullanmaz. |
+| `mdb-reader` 3.2.2 | MIT | Saf JavaScript Microsoft Access (`.mdb` / `.accdb`) salt okunur tablo ve satır okuyucu. |
+| `pst-extractor` 1.12.0 | MIT | Microsoft Outlook `.pst` / `.ost` klasör ve ileti okuyucu (`example/` örnek veri dizini `electron-builder.yml` ile dağıtım paketinden hariç tutulur). |
+| `occt-import-js` 0.0.23 | **LGPL-2.1** (Open CASCADE Technology 7.x tabanlı) | STEP / IGES / BREP B-Rep geometri ayrıştırıcı ve üçgen ağ (tessellation) WASM modülü. Yerel Vite bundle içinde lazy yüklenir. |
+| `fzstd` 0.1.1 | MIT | Zstandard (`.blend` zstd) sıkıştırılmış ikili veri açıcı. |
+| `chmlib-ts` 0.3.0 | **LGPL-2.1** | Saf TypeScript CHM (ITSF/LZX) okuyucu ve içindekiler (`.hhc`) ayrıştırıcı (`7zip-bin` içindeki `7za.exe` CHM desteklemediği için seçildi). |
 
 Paketlerin lisans metinleri geliştirme kurulumunda `node_modules/<paket>/`
 altındadır. Paketlenmiş npm binary'leri

@@ -17,9 +17,17 @@ export const DatabaseViewer: Viewer = {
   id: 'database',
   displayName: 'DatabaseViewer',
   canHandle(file) {
-    if (file.detectionSource === 'magic' && file.detectedFormat === 'sqlite') return 100
-    if (sqliteExtensions.has(file.extension.toLowerCase())) return 60
-    if (file.extension.toLowerCase() === 'parquet') return 60
+    if (
+      file.detectionSource === 'magic' &&
+      (file.detectedFormat === 'sqlite' ||
+        file.detectedFormat === 'mdb' ||
+        file.detectedFormat === 'accdb')
+    ) {
+      return 100
+    }
+    const ext = file.extension.toLowerCase()
+    if (sqliteExtensions.has(ext) || ext === 'mdb' || ext === 'accdb') return 60
+    if (ext === 'parquet') return 60
     return 0
   },
   maxBytes: () => 0,

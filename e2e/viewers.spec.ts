@@ -2,6 +2,7 @@ import { createHash, createSign, generateKeyPairSync } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -36,6 +37,7 @@ let userDataDir = ''
 let allowCrashConsoleError = false
 
 test.beforeAll(async () => {
+  test.setTimeout(120_000)
   await mkdir(screenshots, { recursive: true })
   fixtureDirectory = await mkdtemp(join(tmpdir(), 'every-file-e2e-'))
   const paths: Record<string, string> = {}
@@ -1455,6 +1457,195 @@ test('real LibreOffice converts Turkish DOCX and DOC into PDF rendered in PdfVie
     await rm(workDir, { recursive: true, force: true })
   }
 })
+
+test('renders CHM, DjVu, Blend, STEP 3D, PST and falls back on corrupt formats', async () => {
+  // 1) CHM sandboxed HTML viewer
+  const chmPath = await writeFixture('sample.chm', createMinimalChmFixture())
+  await dropFile(chmPath, 'chm', 'ChmViewer')
+  await expect(page.getByText('Türkçe Yardım')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Giriş' })).toBeVisible()
+  const chmFrame = page.getByTestId('chm-sandbox-frame')
+  await expect(chmFrame).toBeVisible()
+  expect(await chmFrame.getAttribute('sandbox')).toBe('')
+  await page.getByRole('button', { name: 'Düz metin' }).click()
+  await expect(page.getByTestId('chm-plain-text')).toContainText('CHM Merhaba')
+  await capture('chm')
+
+  // 2) DjVu lazy WASM canvas render
+  const djvuPath = await writeFixture('sample.djvu', createMinimalDjvuFixture())
+  await dropFile(djvuPath, 'djvu', 'DjvuViewer')
+  const djvuCanvas = page.locator('canvas.djvu-canvas')
+  await expect(djvuCanvas).toBeVisible({ timeout: 15_000 })
+  await expect
+    .poll(() => djvuCanvas.evaluate((c: HTMLCanvasElement) => c.width), { timeout: 15_000 })
+    .toBe(8)
+  await expect(page.getByText('Sayfa 1 / 1')).toBeVisible()
+  await capture('djvu')
+
+  // 3) Blender (.blend) header, thumbnail and ID blocks
+  const blendPath = await writeFixture('sample.blend', createMinimalBlendFixture())
+  await dropFile(blendPath, 'blend', 'BlendViewer')
+  await expect(
+    page.getByText('Tam 3B sahne görüntüleme desteklenmez', { exact: false })
+  ).toBeVisible()
+  await expect(page.getByText('4.02')).toBeVisible()
+  await expect(page.getByText('TestCube')).toBeVisible()
+  const blendImg = page.getByRole('img', { name: 'sample.blend Blender önizleme' })
+  await expect.poll(() => blendImg.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(2)
+  await capture('blend')
+
+  // 4) STEP 3D mesh (occt-import-js WASM + Three.js)
+  const stepPath = resolve(root, 'test-fixtures', 'sample.step')
+  await dropFile(stepPath, 'step-3d', 'CadViewer')
+  await expect(page.getByText('3B Ağ Önizlemesi (STEP)')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText('Parçalar: 1 · Üçgenler: 12')).toBeVisible({ timeout: 20_000 })
+  await capture('step-3d')
+
+  // 5) Outlook PST archive (if sample fixture is present in node_modules)
+  const enronPstPath = resolve(root, 'node_modules/pst-extractor/example/testdata/enron.pst')
+  if (existsSync(enronPstPath)) {
+    await dropFile(enronPstPath, 'pst', 'PstViewer')
+    await expect(page.getByText('Klasörler')).toBeVisible({ timeout: 15_000 })
+    await capture('pst')
+  }
+
+  // 6) Corrupt files automatically fall back to HexViewer
+  for (const [name, content] of [
+    ['corrupt.chm', Buffer.from('BAD_CHM_HEADER')],
+    ['corrupt.djvu', Buffer.from('BAD_DJVU_HEADER')],
+    ['corrupt.mdb', Buffer.from('\x00\x01\x00\x00Standard Jet DB\x00broken')],
+    ['corrupt.pst', Buffer.from('!BDN_CORRUPT')],
+    ['corrupt.blend', Buffer.from('NOT_BLENDER_1234')]
+  ] as const) {
+    const corruptPath = await writeFixture(name, content)
+    await dropFile(corruptPath, `corrupt-${name}`, 'HexViewer')
+    await expect(page.locator('.hex-viewer')).toBeVisible()
+  }
+
+  await awaitNoConsoleErrors()
+})
+
+function createMinimalChmFixture(): Buffer {
+  const cword = (value: number): Buffer => {
+    const bytes: number[] = []
+    let remainder = BigInt(value)
+    do {
+      bytes.unshift(Number(remainder & 0x7fn) | (bytes.length > 0 ? 0x80 : 0))
+      remainder >>= 7n
+    } while (remainder > 0n)
+    return Buffer.from(bytes)
+  }
+  const titleBuf = Buffer.from('Türkçe Yardım\0', 'utf8')
+  const defaultBuf = Buffer.from('/index.html\0', 'utf8')
+  const tocBuf = Buffer.from('/toc.hhc\0', 'utf8')
+  const entries = [
+    {
+      path: '/#SYSTEM',
+      data: Buffer.concat([
+        Buffer.from([4, 0, 0, 0]),
+        Buffer.from([3, 0, titleBuf.length, 0]),
+        titleBuf,
+        Buffer.from([2, 0, defaultBuf.length, 0]),
+        defaultBuf,
+        Buffer.from([0, 0, tocBuf.length, 0]),
+        tocBuf
+      ])
+    },
+    {
+      path: '/index.html',
+      data: Buffer.from('<html><body><h1>CHM Merhaba</h1><script>alert(1)</script></body></html>')
+    },
+    {
+      path: '/toc.hhc',
+      data: Buffer.from(
+        '<ul><li><object type="text/sitemap"><param name="Name" value="Giriş"><param name="Local" value="/index.html"></object></li></ul>'
+      )
+    }
+  ].sort((a, b) => a.path.toLowerCase().localeCompare(b.path.toLowerCase()))
+
+  const blockLen = 4096
+  const dirOffset = 0x60n
+  const dirLen = BigInt(0x54 + blockLen)
+  const dataOffset = dirOffset + dirLen
+  const itsf = Buffer.alloc(0x60, 0)
+  itsf.write('ITSF', 0)
+  itsf.writeInt32LE(3, 4)
+  itsf.writeInt32LE(0x60, 8)
+  itsf.writeUInt32LE(1033, 0x14)
+  itsf.writeBigUInt64LE(dirOffset, 0x48)
+  itsf.writeBigUInt64LE(dirLen, 0x50)
+  itsf.writeBigUInt64LE(dataOffset, 0x58)
+  const itsp = Buffer.alloc(0x54, 0)
+  itsp.write('ITSP', 0)
+  itsp.writeInt32LE(1, 4)
+  itsp.writeInt32LE(0x54, 8)
+  itsp.writeUInt32LE(blockLen, 0x10)
+  itsp.writeInt32LE(1, 0x18)
+  itsp.writeInt32LE(-1, 0x1c)
+  itsp.writeInt32LE(0, 0x20)
+  itsp.writeUInt32LE(1, 0x28)
+  const pmgl = Buffer.alloc(blockLen, 0)
+  pmgl.write('PMGL', 0)
+  pmgl.writeInt32LE(-1, 0x0c)
+  pmgl.writeInt32LE(-1, 0x10)
+  let pos = 0x14
+  let dataCursor = 0
+  const chunks: Buffer[] = []
+  for (const entry of entries) {
+    const pBuf = Buffer.from(entry.path, 'utf8')
+    const rec = Buffer.concat([
+      cword(pBuf.length),
+      pBuf,
+      cword(0),
+      cword(dataCursor),
+      cword(entry.data.length)
+    ])
+    rec.copy(pmgl, pos)
+    pos += rec.length
+    chunks.push(entry.data)
+    dataCursor += entry.data.length
+  }
+  pmgl.writeUInt32LE(blockLen - pos, 0x04)
+  return Buffer.concat([itsf, itsp, pmgl, ...chunks])
+}
+
+function createMinimalDjvuFixture(): Buffer {
+  const u32 = (n: number): Buffer =>
+    Buffer.from([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255])
+  const u16 = (n: number): Buffer => Buffer.from([(n >>> 8) & 255, n & 255])
+  const info = Buffer.concat([
+    Buffer.from('INFO'),
+    u32(10),
+    u16(8),
+    u16(8),
+    Buffer.from([26, 0, 100, 0, 22, 0])
+  ])
+  const bg44 = Buffer.concat([Buffer.from('BG44'), u32(4), Buffer.from([0, 1, 0, 0])])
+  const body = Buffer.concat([Buffer.from('DJVU'), info, bg44])
+  return Buffer.concat([Buffer.from('AT&TFORM'), u32(body.length), body])
+}
+
+function createMinimalBlendFixture(): Buffer {
+  const block = (code: string, payload: Buffer, addr: number): Buffer => {
+    const header = Buffer.alloc(24, 0)
+    header.write(code.slice(0, 4), 0, 'ascii')
+    header.writeUInt32LE(payload.length, 4)
+    header.writeBigUInt64LE(BigInt(addr), 8)
+    header.writeUInt32LE(1, 20)
+    return Buffer.concat([header, payload])
+  }
+  const testPayload = Buffer.alloc(8 + 2 * 2 * 4, 200)
+  testPayload.writeUInt32LE(2, 0)
+  testPayload.writeUInt32LE(2, 4)
+  const obPayload = Buffer.alloc(96, 0)
+  Buffer.from('OBTestCube\0', 'ascii').copy(obPayload, 40)
+  return Buffer.concat([
+    Buffer.from('BLENDER-v402', 'ascii'),
+    block('TEST', testPayload, 0x1000),
+    block('OB\0\0', obPayload, 0x2000),
+    block('ENDB', Buffer.alloc(0), 0)
+  ])
+}
 
 function createMinimalDxfFixture(): string {
   return [

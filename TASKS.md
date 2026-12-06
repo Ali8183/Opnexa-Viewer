@@ -212,12 +212,20 @@
     (`1.0.0`), [README.md](<PROJECT_DIR>/README.md)
     (elle güncelleme, kod imzalama/SmartScreen ve lisans seçilmedi notu) güncellendi;
     `electron-builder.yml` içindeki örnek `publish` URL'si kaldırıldı.
+  - Ek format eklentileri (`CHM`, `DjVu`, `MDB/ACCDB`, `PST/OST`, `Blend`, `STEP/IGES/BREP 3B`):
+    - **`.chm`**: `7zip-bin` içindeki `7za.exe` CHM desteklemediğinden `chmlib-ts` (`0.3.0`, `LGPL-2.1`) ile ana süreç (`src/main/chm.ts`, zip bomb ve path traversal korumalı) ve `DOMPurify` + `sandbox=""` + `default-src 'none'` `ChmViewer` eklendi.
+    - **`.djvu`/`.djv`**: `djvu-rs` (`0.46.0`, `MIT`) yerel Vite WASM + `DjvuViewer` sayfa gezinme/yakınlaştırma eklendi (`script-src 'self' 'wasm-unsafe-eval'`).
+    - **`.mdb`/`.accdb`**: `mdb-reader` (`3.2.2`, `MIT`) ile `src/main/database.ts` üzerinden salt okunur tablo ve sayfalı satır desteği mevcut `DatabaseViewer` akışına bağlandı (şifreli veritabanlar için net Türkçe hata + Hex fallback).
+    - **`.pst`/`.ost`**: `pst-extractor` (`1.12.0`, `MIT`, `45,8 MiB` `example/` dizini paketten hariç tutularak) ile klasör ağacı, ileti listesi, ek bilgisi ve `DOMPurify` + `<iframe sandbox="">` önizlemeli `PstViewer` eklendi.
+    - **`.blend`**: `fzstd` (`0.1.1`, `MIT`) + `zlib` sıkıştırma desteğiyle `BlendViewer` (sürüm, `32/64-bit` işaretçi, gömülü `TEST` küçük resmi PNG ve `ID`/`SDNA` blok listesi; tam 3B sahne çizimi olmadığını açıkça belirtir).
+    - **`STEP`/`IGES`/`BREP` 3B ağ önizlemesi**: `occt-import-js` (`0.0.23`, `LGPL-2.1`) ana süreç `src/main/cadMesh.ts` üzerinden lazy B-Rep üçgenleştirme yaparak `StepMeshPreview.tsx` (`Three.js` + `OrbitControls`, tel kafes/kamera sıfırlama) ile `CadViewer` içine eklendi (`test-fixtures/sample.step` açık lisanslı test dosyası eklendi).
+    - **Doğrulama & dağıtım**: `docs/FORMAT_COVERAGE.md` yeniden üretildi (`Tam: 259`, `Kısmi: 76`, `Sadece Analiz: 48`); `robustness.test.ts` **58 senaryoya** çıkarıldı; `vitest` (`48` dosya, `219 passed`, `1` pre-existing skipped) ve `RUN_REAL_LO_E2E=1` Playwright (`42/42` geçti) doğrulandı. `openanyfile-1.0.0-setup.exe` (**163,81 MiB** / `171.771.096` bayt) ve `openanyfile-1.0.0-portable.exe` (**146,55 MiB** / `153.667.807` bayt) `< 200 MiB` altında yeniden üretildi, `dist/SHA256SUMS.txt` güncellendi ve NSIS sessiz kurulum -> açılış -> kapatma -> kaldırma testi geçti.
 
 ## Sırada
 
 - Disk imajları dışındaki ham imaj dosya sistemi içerik ağaçları (yalnız 7-Zip'in desteklemediği özel FS ayrıştırması).
-- İsteğe bağlı bileşen adayı: STEP/IGES/BREP tam 3B geometri görüntüleme için `opencascade.js`.
-- İsteğe bağlı bileşen adayı: DRM'siz gelişmiş MOBI/AZW3/KF8 veya ek e-kitap dönüşümleri gerekirse Calibre (`ebook-convert`) bileşeni.
+- DWG vektör geometrisi, `.blend` tam 3B sahne oluşturma veya DRM'siz e-kitap dışındaki Calibre (`ebook-convert`) dönüşümleri için isteğe bağlı harici bileşen değerlendirmesi.
+- Şifreli `.accdb` (Access Crypto API) veya karmaşık sıkıştırılmış/parçalı DICOM piksel dekoder desteği.
 - Ek performans iyileştirmeleri ve isteğe bağlı kod imzalama.
 
 ## Bilinen sorunlar
@@ -225,8 +233,8 @@
 - Uygulama içi paketlenen sidecar araçları (`ffmpeg`, `ffprobe`, `exiftool`,
   `7z`) çıkarılmamış olup ImageMagick (`0 MiB` pakette; isteğe bağlı `.7z`
   11,64 MiB) kullanıcı onayıyla sonradan indirilir. `openanyfile-1.0.0-setup.exe`
-  NSIS yükleyicisi **161,06 MiB (168.881.395 bayt)**, `openanyfile-1.0.0-portable.exe`
-  **143,98 MiB (150.976.784 bayt)** boyutundadır.
+  NSIS yükleyicisi **163,81 MiB (171.771.096 bayt)**, `openanyfile-1.0.0-portable.exe`
+  **146,55 MiB (153.667.807 bayt)** boyutundadır.
 - Üretilen Windows `.exe` yükleyici ve portable çalıştırılabilirleri kod
   imzalama sertifikası olmadan oluşturulduğundan Windows SmartScreen uyarısı
   verebilir.
@@ -256,8 +264,9 @@
   eklendi; ancak `.exe`/`.elf` dışındaki sıkıştırılmış ikili içindeki sembollerin
   tam sembol çözümü (PDB/DWARF) kapsam dışıdır.
 - DWG vektör geometrisi doğrudan çizilmez (yalnızca sürüm başlığı, gömülü
-  küçük resim ve ExifTool metadata gösterilir); STEP/IGES/BREP 3B katı model
-  çizimi `opencascade.js` isteğe bağlı bileşeni gerektirir.
+  küçük resim ve ExifTool metadata gösterilir); `.blend` dosyalarında tam 3B
+  sahne değil başlık/küçük resim/blok yapısı ve şifresiz `.mdb`/`.accdb`
+  veritabanlarında salt okunur tablolar gösterilir.
 - Sıkıştırılmış veya çok-parçalı (encapsulated JPEG/JPEG2000) DICOM piksel
   verileri henüz dekode edilmez; yalnızca sıkıştırılmamış 8/16-bit piksel
   verisi çizilir.

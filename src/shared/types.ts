@@ -68,7 +68,7 @@ export interface DatabaseTable {
 
 export interface DatabaseDocument {
   kind: 'database'
-  format: 'sqlite' | 'parquet'
+  format: 'sqlite' | 'parquet' | 'access'
   tables: DatabaseTable[]
   selectedTable: string
   previewRows: DatabaseRow[]
@@ -338,6 +338,19 @@ export interface CadMetadataEntry {
   value: string
 }
 
+export interface CadMeshPart {
+  name: string
+  color: [number, number, number] | null
+  positions: Float32Array
+  normals: Float32Array | null
+  indices: Uint32Array | null
+}
+
+export interface CadMeshDocument {
+  meshes: CadMeshPart[]
+  triangleCount: number
+}
+
 export type CadDocument =
   | {
       kind: 'cad'
@@ -522,6 +535,98 @@ export type LegacyDocument =
       warnings: string[]
     }
 
+export interface ChmTocNode {
+  title: string
+  path: string | null
+  children: ChmTocNode[]
+}
+
+export interface ChmDocument {
+  kind: 'chm'
+  title: string
+  defaultPage: string | null
+  toc: ChmTocNode[]
+  pages: string[]
+  truncated: boolean
+  warnings: string[]
+}
+
+export interface ChmPageContent {
+  path: string
+  html: string
+  plainText: string
+}
+
+export interface PstFolderNode {
+  id: string
+  name: string
+  emailCount: number
+  unreadCount: number
+  children: PstFolderNode[]
+}
+
+export interface PstMessageSummary {
+  id: string
+  subject: string
+  sender: string
+  sentAt: string | null
+  hasAttachments: boolean
+  sizeBytes: number
+}
+
+export interface PstAttachmentInfo {
+  name: string
+  mimeType: string
+  sizeBytes: number
+}
+
+export interface PstMessageDetail {
+  id: string
+  subject: string
+  sender: string
+  recipients: string
+  cc: string
+  sentAt: string | null
+  bodyText: string | null
+  bodyHtml: string | null
+  attachments: PstAttachmentInfo[]
+}
+
+export interface PstDocument {
+  kind: 'pst'
+  format: 'PST' | 'OST'
+  fileTypeLabel: string
+  rootName: string
+  folders: PstFolderNode[]
+  initialFolderId: string | null
+  initialMessages: PstMessageSummary[]
+  truncated: boolean
+  warnings: string[]
+}
+
+export interface BlendBlockSummary {
+  code: string
+  name: string
+  address: string
+  count: number
+  size: number
+}
+
+export interface BlendDocument {
+  kind: 'blend'
+  version: string
+  pointerSizeBits: 32 | 64
+  endianness: 'little' | 'big'
+  compression: 'none' | 'gzip' | 'zstd'
+  thumbnailDataUrl: string | null
+  sdnaStructCount: number
+  totalBlocks: number
+  blockCounts: Record<string, number>
+  idBlocks: BlendBlockSummary[]
+  truncated: boolean
+  warnings: string[]
+}
+
 export type ViewerContent =
   | Uint8Array
   | string
@@ -535,6 +640,9 @@ export type ViewerContent =
   | CadDocument
   | ScientificDocument
   | LegacyDocument
+  | ChmDocument
+  | PstDocument
+  | BlendDocument
 
 export type ThemeMode = 'dark' | 'light' | 'system'
 export type AppLanguage = 'tr' | 'en'

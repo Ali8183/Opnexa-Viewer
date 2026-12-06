@@ -2,7 +2,11 @@ import type {
   AboutInfo,
   AppSettings,
   ArchiveListing,
+  BlendDocument,
   CadDocument,
+  CadMeshDocument,
+  ChmDocument,
+  ChmPageContent,
   ComponentDownloadProgress,
   ConversionProgress,
   ConvertedMedia,
@@ -32,6 +36,9 @@ import type {
   OptionalComponentId,
   OptionalComponentStatus,
   PostScriptPreview,
+  PstDocument,
+  PstMessageDetail,
+  PstMessageSummary,
   RecentEntry,
   ScientificDocument,
   StringsExtractionResult,
@@ -80,6 +87,13 @@ declare global {
       openExecutable(path: string): Promise<ExecutableDocument>
       openDiskImage(path: string): Promise<DiskImageDocument>
       openCad(path: string): Promise<CadDocument>
+      tessellateCad(path: string): Promise<CadMeshDocument>
+      openChm(path: string): Promise<ChmDocument>
+      readChmPage(path: string, entryPath: string): Promise<ChmPageContent>
+      openPst(path: string): Promise<PstDocument>
+      readPstFolder(path: string, folderId: string): Promise<PstMessageSummary[]>
+      readPstMessage(path: string, messageId: string): Promise<PstMessageDetail>
+      openBlend(path: string): Promise<BlendDocument>
       openScientific(path: string): Promise<ScientificDocument>
       openLegacy(path: string): Promise<LegacyDocument>
       readFileChunk(path: string, offset: number, length: number): Promise<FileChunkResult>

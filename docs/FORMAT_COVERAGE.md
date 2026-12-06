@@ -6,9 +6,9 @@ Bu belge `npm run coverage:report` (`scripts/coverage-report.ts`) tarafından g�
 
 | Kapsam Düzeyi | Uzantı Sayısı | Oran | Açıklama |
 | --- | ---: | ---: | --- |
-| **Tam** | 250 | %65.3 | Yerleşik özel görüntüleyici ile doğrudan açılır |
-| **Kısmi** | 78 | %20.4 | Başlık/metadata önizleme veya isteğe bağlı bileşen (LibreOffice, ImageMagick, Ghostscript, ffmpeg) ile açılır |
-| **Sadece Analiz** | 55 | %14.4 | Özel görüntüleyici yok; HexViewer + strings + entropi + ExifTool/magic incelemesine düşer |
+| **Tam** | 259 | %67.6 | Yerleşik özel görüntüleyici ile doğrudan açılır |
+| **Kısmi** | 76 | %19.8 | Başlık/metadata önizleme veya isteğe bağlı bileşen (LibreOffice, ImageMagick, Ghostscript, ffmpeg) ile açılır |
+| **Sadece Analiz** | 48 | %12.5 | Özel görüntüleyici yok; HexViewer + strings + entropi + ExifTool/magic incelemesine düşer |
 | **Toplam Referans Uzantı** | **383** | **%100.0** | 12 kategori üzerinden taranan yaygın uzantılar |
 
 ## Kategori Özeti
@@ -21,12 +21,12 @@ Bu belge `npm run coverage:report` (`scripts/coverage-report.ts`) tarafından g�
 | Vektör & Baskı | 12 | 1 | 3 | 8 |
 | Ses & Video | 29 | 19 | 7 | 3 |
 | Arşiv & Disk İmajı | 26 | 9 | 12 | 5 |
-| 3B Model & CAD | 25 | 10 | 6 | 9 |
-| Veritabanı & GIS | 15 | 12 | 0 | 3 |
-| E-Kitap & Font | 15 | 12 | 0 | 3 |
+| 3B Model & CAD | 25 | 15 | 2 | 8 |
+| Veritabanı & GIS | 15 | 12 | 2 | 1 |
+| E-Kitap & Font | 15 | 14 | 0 | 1 |
 | Çalıştırılabilir & Sistem | 35 | 28 | 0 | 7 |
 | Bilimsel & Veri | 21 | 13 | 2 | 6 |
-| E-posta / Ağ / Medya Yardımcıları | 20 | 14 | 2 | 4 |
+| E-posta / Ağ / Medya Yardımcıları | 20 | 16 | 2 | 2 |
 
 ## Yalnızca Hex / Analiz Seviyesinde Kalan Yaygın Uzantılar
 
@@ -55,18 +55,13 @@ Bu belge `npm run coverage:report` (`scripts/coverage-report.ts`) tarafından g�
 - `.bin` (Arşiv & Disk İmajı)
 - `.amf` (3B Model & CAD)
 - `.brp` (3B Model & CAD)
-- `.blend` (3B Model & CAD)
 - `.max` (3B Model & CAD)
 - `.c4d` (3B Model & CAD)
 - `.ma` (3B Model & CAD)
 - `.mb` (3B Model & CAD)
 - `.usd` (3B Model & CAD)
 - `.usdz` (3B Model & CAD)
-- `.mdb` (Veritabanı & GIS)
-- `.accdb` (Veritabanı & GIS)
 - `.dbf` (Veritabanı & GIS)
-- `.djvu` (E-Kitap & Font)
-- `.chm` (E-Kitap & Font)
 - `.eot` (E-Kitap & Font)
 - `.a` (Çalıştırılabilir & Sistem)
 - `.p12` (Çalıştırılabilir & Sistem)
@@ -81,8 +76,6 @@ Bu belge `npm run coverage:report` (`scripts/coverage-report.ts`) tarafından g�
 - `.rdata` (Bilimsel & Veri)
 - `.sav` (Bilimsel & Veri)
 - `.dta` (Bilimsel & Veri)
-- `.pst` (E-posta / Ağ / Medya Yardımcıları)
-- `.ost` (E-posta / Ağ / Medya Yardımcıları)
 - `.pcap` (E-posta / Ağ / Medya Yardımcıları)
 - `.pcapng` (E-posta / Ağ / Medya Yardımcıları)
 
@@ -384,13 +377,13 @@ Bu belge `npm run coverage:report` (`scripts/coverage-report.ts`) tarafından g�
 | `.amf` | Sadece Analiz | HexViewer (`hex`) | Hex dökümü, strings çıkarımı, entropi ve magic/ExifTool kimlik analizi |
 | `.dxf` | Tam | CadViewer (`cad`) | CadViewer eklentisi ile doğrudan görüntüleme |
 | `.dwg` | Kısmi | CadViewer (`cad`) | Sürüm başlığı, ExifTool metadata ve gömülü küçük resim (tam CAD yok) |
-| `.step` | Kısmi | CadViewer (`cad`) | STEP metin başlığı ve varlık istatistiği (3B B-Rep render yok) |
-| `.stp` | Kısmi | CadViewer (`cad`) | STEP metin başlığı ve varlık istatistiği (3B B-Rep render yok) |
-| `.iges` | Kısmi | CadViewer (`cad`) | IGES başlık/bölüm özeti (3B B-Rep render yok) |
-| `.igs` | Kısmi | CadViewer (`cad`) | IGES başlık/bölüm özeti (3B B-Rep render yok) |
-| `.brep` | Kısmi | CadViewer (`cad`) | BREP metin başlığı özeti (3B B-Rep render yok) |
+| `.step` | Tam | CadViewer (`cad`) | CadViewer eklentisi ile doğrudan görüntüleme |
+| `.stp` | Tam | CadViewer (`cad`) | CadViewer eklentisi ile doğrudan görüntüleme |
+| `.iges` | Tam | CadViewer (`cad`) | CadViewer eklentisi ile doğrudan görüntüleme |
+| `.igs` | Tam | CadViewer (`cad`) | CadViewer eklentisi ile doğrudan görüntüleme |
+| `.brep` | Tam | CadViewer (`cad`) | CadViewer eklentisi ile doğrudan görüntüleme |
 | `.brp` | Sadece Analiz | HexViewer (`hex`) | Hex dökümü, strings çıkarımı, entropi ve magic/ExifTool kimlik analizi |
-| `.blend` | Sadece Analiz | HexViewer (`hex`) | Hex dökümü, strings çıkarımı, entropi ve magic/ExifTool kimlik analizi |
+| `.blend` | Kısmi | BlendViewer (`blend`) | BlendViewer ile başlık, gömülü TEST küçük resmi ve ID/SDNA blok yapısı (tam 3B sahne yok) |
 | `.max` | Sadece Analiz | HexViewer (`hex`) | Hex dökümü, strings çıkarımı, entropi ve magic/ExifTool kimlik analizi |
 | `.c4d` | Sadece Analiz | HexViewer (`hex`) | Hex dökümü, strings çıkarımı, entropi ve magic/ExifTool kimlik analizi |
 | `.ma` | Sadece Analiz | HexViewer (`hex`) | Hex dökümü, strings çıkarımı, entropi ve magic/ExifTool kimlik analizi |
@@ -406,8 +399,8 @@ Bu belge `npm run coverage:report` (`scripts/coverage-report.ts`) tarafından g�
 | `.sqlite3` | Tam | DatabaseViewer (`database`) | DatabaseViewer eklentisi ile doğrudan görüntüleme |
 | `.db` | Tam | DatabaseViewer (`database`) | DatabaseViewer eklentisi ile doğrudan görüntüleme |
 | `.db3` | Tam | DatabaseViewer (`database`) | DatabaseViewer eklentisi ile doğrudan görüntüleme |
-| `.mdb` | Sadece Analiz | HexViewer (`hex`) | Hex dökümü, strings çıkarımı, entropi ve magic/ExifTool kimlik analizi |
-| `.accdb` | Sadece Analiz | HexViewer (`hex`) | Hex dökümü, strings çıkarımı, entropi ve magic/ExifTool kimlik analizi |
+| `.mdb` | Kısmi | DatabaseViewer (`database`) | mdb-reader ile salt okunur tablo listesi ve sayfalı satır görünümü (şifreli veritabanlar hariç) |
+| `.accdb` | Kısmi | DatabaseViewer (`database`) | mdb-reader ile salt okunur tablo listesi ve sayfalı satır görünümü (şifreli veritabanlar hariç) |
 | `.dbf` | Sadece Analiz | HexViewer (`hex`) | Hex dökümü, strings çıkarımı, entropi ve magic/ExifTool kimlik analizi |
 | `.parquet` | Tam | DatabaseViewer (`database`) | DatabaseViewer eklentisi ile doğrudan görüntüleme |
 | `.geojson` | Tam | GISViewer (`gis`) | GISViewer eklentisi ile doğrudan görüntüleme |
@@ -430,8 +423,8 @@ Bu belge `npm run coverage:report` (`scripts/coverage-report.ts`) tarafından g�
 | `.fb2` | Tam | EbookViewer (`ebook`) | EbookViewer eklentisi ile doğrudan görüntüleme |
 | `.cbz` | Tam | EbookViewer (`ebook`) | EbookViewer eklentisi ile doğrudan görüntüleme |
 | `.cbr` | Tam | EbookViewer (`ebook`) | EbookViewer eklentisi ile doğrudan görüntüleme |
-| `.djvu` | Sadece Analiz | HexViewer (`hex`) | Hex dökümü, strings çıkarımı, entropi ve magic/ExifTool kimlik analizi |
-| `.chm` | Sadece Analiz | HexViewer (`hex`) | Hex dökümü, strings çıkarımı, entropi ve magic/ExifTool kimlik analizi |
+| `.djvu` | Tam | DjvuViewer (`djvu`) | DjvuViewer eklentisi ile doğrudan görüntüleme |
+| `.chm` | Tam | ChmViewer (`chm`) | ChmViewer eklentisi ile doğrudan görüntüleme |
 | `.ttf` | Tam | FontViewer (`font`) | FontViewer eklentisi ile doğrudan görüntüleme |
 | `.otf` | Tam | FontViewer (`font`) | FontViewer eklentisi ile doğrudan görüntüleme |
 | `.woff` | Tam | FontViewer (`font`) | FontViewer eklentisi ile doğrudan görüntüleme |
@@ -511,8 +504,8 @@ Bu belge `npm run coverage:report` (`scripts/coverage-report.ts`) tarafından g�
 | `.eml` | Tam | EmailViewer (`email`) | EmailViewer eklentisi ile doğrudan görüntüleme |
 | `.msg` | Kısmi | EmailViewer (`email`) | OLE/CFB başlık ve gövde ayrıştırma |
 | `.mbox` | Kısmi | MboxViewer (`mbox`) | MBOX ileti sınırları ve başlık/özet tablosu |
-| `.pst` | Sadece Analiz | HexViewer (`hex`) | Hex dökümü, strings çıkarımı, entropi ve magic/ExifTool kimlik analizi |
-| `.ost` | Sadece Analiz | HexViewer (`hex`) | Hex dökümü, strings çıkarımı, entropi ve magic/ExifTool kimlik analizi |
+| `.pst` | Tam | PstViewer (`pst`) | PstViewer eklentisi ile doğrudan görüntüleme |
+| `.ost` | Tam | PstViewer (`pst`) | PstViewer eklentisi ile doğrudan görüntüleme |
 | `.ics` | Tam | CalendarContactViewer (`calendar-contact`) | CalendarContactViewer eklentisi ile doğrudan görüntüleme |
 | `.vcf` | Tam | CalendarContactViewer (`calendar-contact`) | CalendarContactViewer eklentisi ile doğrudan görüntüleme |
 | `.torrent` | Tam | TorrentViewer (`torrent`) | TorrentViewer eklentisi ile doğrudan görüntüleme |

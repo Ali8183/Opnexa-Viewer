@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import type { IDxf, IEntity } from 'dxf-parser'
 import type { CadDocument, FileInfo } from '../../../shared/types'
+
+const LazyStepMeshPreview = lazy(() => import('./StepMeshPreview'))
 
 interface Bounds2D {
   minX: number
@@ -252,12 +254,23 @@ export function CadViewerView({
     return <DxfViewerCanvas file={file} dxf={content.dxf as IDxf} />
   }
 
+  const showMeshPreview =
+    content.format === 'STEP' || content.format === 'IGES' || content.format === 'BREP'
+
   return (
     <section className="file-viewer cad-viewer" aria-label={`${file.name} CAD başlık görünümü`}>
       {content.notice && (
         <p className="truncated-warning" role="status">
           {content.notice}
         </p>
+      )}
+      {showMeshPreview && (
+        <Suspense fallback={<p>3B CAD motoru yükleniyor…</p>}>
+          <LazyStepMeshPreview
+            filePath={file.path}
+            format={content.format as 'STEP' | 'IGES' | 'BREP'}
+          />
+        </Suspense>
       )}
       <dl className="analysis-meta-list">
         <div>

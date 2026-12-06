@@ -7,9 +7,11 @@ export const MAGIC_BYTES_LIMIT = 4100
 export const CONTENT_ANALYSIS_LIMIT = 8 * 1024
 
 const extensionTypes: Record<string, { format: string; mimeType: string }> = {
+  accdb: { format: 'accdb', mimeType: 'application/x-msaccess' },
   apk: { format: 'apk', mimeType: 'application/vnd.android.package-archive' },
   ass: { format: 'ass', mimeType: 'text/plain' },
   avif: { format: 'avif', mimeType: 'image/avif' },
+  blend: { format: 'blend', mimeType: 'application/x-blender' },
   bmp: { format: 'bmp', mimeType: 'image/bmp' },
   brep: { format: 'brep', mimeType: 'application/x-brep' },
   '7z': { format: '7z', mimeType: 'application/x-7z-compressed' },
@@ -19,6 +21,7 @@ const extensionTypes: Record<string, { format: string; mimeType: string }> = {
   cc: { format: 'cpp', mimeType: 'text/x-c++' },
   cdf: { format: 'cdf', mimeType: 'application/x-netcdf' },
   cer: { format: 'cer', mimeType: 'application/pkix-cert' },
+  chm: { format: 'chm', mimeType: 'application/vnd.ms-htmlhelp' },
   class: { format: 'class', mimeType: 'application/java-vm' },
   crt: { format: 'crt', mimeType: 'application/x-x509-ca-cert' },
   csv: { format: 'csv', mimeType: 'text/csv' },
@@ -31,6 +34,8 @@ const extensionTypes: Record<string, { format: string; mimeType: string }> = {
   deb: { format: 'deb', mimeType: 'application/x-deb' },
   desktop: { format: 'desktop', mimeType: 'application/x-desktop' },
   dex: { format: 'dex', mimeType: 'application/vnd.android.dex' },
+  djv: { format: 'djvu', mimeType: 'image/vnd.djvu' },
+  djvu: { format: 'djvu', mimeType: 'image/vnd.djvu' },
   dll: { format: 'dll', mimeType: 'application/vnd.microsoft.portable-executable' },
   dmg: { format: 'dmg', mimeType: 'application/x-apple-diskimage' },
   doc: { format: 'doc', mimeType: 'application/msword' },
@@ -72,6 +77,7 @@ const extensionTypes: Record<string, { format: string; mimeType: string }> = {
   m3u8: { format: 'm3u8', mimeType: 'application/vnd.apple.mpegurl' },
   m4a: { format: 'm4a', mimeType: 'audio/mp4' },
   mat: { format: 'mat', mimeType: 'application/x-matlab-data' },
+  mdb: { format: 'mdb', mimeType: 'application/x-msaccess' },
   mkv: { format: 'mkv', mimeType: 'video/x-matroska' },
   mp4: { format: 'mp4', mimeType: 'video/mp4' },
   msg: { format: 'msg', mimeType: 'application/vnd.ms-outlook' },
@@ -83,11 +89,13 @@ const extensionTypes: Record<string, { format: string; mimeType: string }> = {
   o: { format: 'o', mimeType: 'application/x-elf' },
   ocx: { format: 'ocx', mimeType: 'application/vnd.microsoft.portable-executable' },
   ogg: { format: 'ogg', mimeType: 'audio/ogg' },
+  ost: { format: 'pst', mimeType: 'application/vnd.ms-outlook-pst' },
   pem: { format: 'pem', mimeType: 'application/x-pem-file' },
   pickle: { format: 'pickle', mimeType: 'application/x-python-pickle' },
   pkl: { format: 'pkl', mimeType: 'application/x-python-pickle' },
   plist: { format: 'plist', mimeType: 'application/x-plist' },
   pls: { format: 'pls', mimeType: 'audio/x-scpls' },
+  pst: { format: 'pst', mimeType: 'application/vnd.ms-outlook-pst' },
   rar: { format: 'rar', mimeType: 'application/vnd.rar' },
   reg: { format: 'reg', mimeType: 'text/plain' },
   rpm: { format: 'rpm', mimeType: 'application/x-rpm' },
@@ -357,6 +365,69 @@ function detectCustomMagic(
     return {
       detectedFormat: 'lnk',
       mimeType: 'application/x-ms-shortcut',
+      detectionSource: 'magic'
+    }
+  }
+  if (bytes.length >= 4 && Buffer.from(bytes.subarray(0, 4)).toString('ascii') === 'ITSF') {
+    return {
+      detectedFormat: 'chm',
+      mimeType: 'application/vnd.ms-htmlhelp',
+      detectionSource: 'magic'
+    }
+  }
+  if (
+    bytes.length >= 16 &&
+    Buffer.from(bytes.subarray(0, 8)).toString('ascii') === 'AT&TFORM' &&
+    ['DJVU', 'DJVM', 'PM44', 'BM44', 'THUM'].includes(
+      Buffer.from(bytes.subarray(12, 16)).toString('ascii')
+    )
+  ) {
+    return {
+      detectedFormat: 'djvu',
+      mimeType: 'image/vnd.djvu',
+      detectionSource: 'magic'
+    }
+  }
+  if (
+    bytes.length >= 19 &&
+    bytes[0] === 0x00 &&
+    bytes[1] === 0x01 &&
+    bytes[2] === 0x00 &&
+    bytes[3] === 0x00
+  ) {
+    const jetSig = Buffer.from(bytes.subarray(4, 19)).toString('ascii')
+    if (jetSig === 'Standard Jet DB') {
+      return {
+        detectedFormat: 'mdb',
+        mimeType: 'application/x-msaccess',
+        detectionSource: 'magic'
+      }
+    }
+    if (jetSig === 'Standard ACE DB') {
+      return {
+        detectedFormat: 'accdb',
+        mimeType: 'application/x-msaccess',
+        detectionSource: 'magic'
+      }
+    }
+  }
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0x21 &&
+    bytes[1] === 0x42 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x4e
+  ) {
+    return {
+      detectedFormat: 'pst',
+      mimeType: 'application/vnd.ms-outlook-pst',
+      detectionSource: 'magic'
+    }
+  }
+  if (bytes.length >= 7 && Buffer.from(bytes.subarray(0, 7)).toString('ascii') === 'BLENDER') {
+    return {
+      detectedFormat: 'blend',
+      mimeType: 'application/x-blender',
       detectionSource: 'magic'
     }
   }

@@ -1,6 +1,7 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
 import { parquetMetadata, parquetReadObjects, parquetSchema } from 'hyparquet'
+import MDBReader from 'mdb-reader'
 import type {
   DatabaseCell,
   DatabaseDocument,
@@ -11,6 +12,8 @@ import type {
 
 const PAGE_SIZE = 100
 const MAX_PARQUET_BYTES = 100 * 1024 * 1024
+const MAX_ACCESS_BYTES = 100 * 1024 * 1024
+const MAX_ACCESS_SEARCH_SCAN = 5_000
 
 function quoteIdentifier(identifier: string): string {
   return `"${identifier.replaceAll('"', '""')}"`
@@ -21,6 +24,9 @@ function normalizeCell(value: unknown): DatabaseCell {
   if (typeof value === 'boolean') return value
   if (typeof value === 'bigint') return value.toString()
   if (value instanceof Uint8Array) return `[${value.byteLength} bytes]`
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value.toISOString()
+  }
   return String(value)
 }
 
@@ -203,5 +209,126 @@ export async function openParquetDatabase(path: string): Promise<DatabaseDocumen
       `Parquet dosyası okunamadı: ${error instanceof Error ? error.message : 'bilinmeyen hata'}`,
       { cause: error }
     )
+  }
+}
+
+function formatAccessError(error: unknown): string {
+  const message = error instanceof Error ? error.message : 'bilinmeyen hata'
+  if (/password|encrypt|codec|crypto/i.test(message)) {
+    return 'Şifreli veya parola korumalı Access veritabanları desteklenmez.'
+  }
+  return `Access veritabanı okunamadı: ${message}`
+}
+
+export async function openAccessDatabase(path: string): Promise<DatabaseDocument> {
+  const info = await stat(path)
+  if (info.size > MAX_ACCESS_BYTES) {
+    throw new RangeError('Access veritabanı 100 MB okuma sınırını aşıyor.')
+  }
+  const bytes = await readFile(path)
+  try {
+    const reader = new MDBReader(bytes)
+    if (reader.getPassword()) {
+      throw new Error('Şifreli veya parola korumalı Access veritabanları desteklenmez.')
+    }
+    const tableNames = reader.getTableNames()
+    if (tableNames.length === 0) {
+      throw new Error('Access veritabanında görüntülenecek tablo bulunamadı.')
+    }
+    const tables: DatabaseTable[] = tableNames.map((name) => {
+      const table = reader.getTable(name)
+      return {
+        name,
+        columns: table.getColumns().map((column) => ({
+          name: column.name,
+          type: column.type || 'UNKNOWN'
+        })),
+        rowCount: table.rowCount
+      }
+    })
+    const selectedTable = tables[0]
+    const firstTable = reader.getTable(selectedTable.name)
+    const previewRows = normalizeRows(
+      firstTable.getData({ rowOffset: 0, rowLimit: PAGE_SIZE }) as Array<Record<string, unknown>>
+    )
+    return {
+      kind: 'database',
+      format: 'access',
+      tables,
+      selectedTable: selectedTable.name,
+      previewRows,
+      totalRows: selectedTable.rowCount
+    }
+  } catch (error) {
+    if (error instanceof RangeError) throw error
+    throw new Error(formatAccessError(error), { cause: error })
+  }
+}
+
+export async function readAccessDatabasePage(
+  path: string,
+  tableName: unknown,
+  rawPage: unknown,
+  rawSearch: unknown
+): Promise<DatabasePage> {
+  if (
+    typeof tableName !== 'string' ||
+    tableName.length === 0 ||
+    tableName.length > 255 ||
+    typeof rawPage !== 'number' ||
+    !Number.isSafeInteger(rawPage) ||
+    rawPage < 0 ||
+    rawPage > 1_000_000 ||
+    typeof rawSearch !== 'string' ||
+    rawSearch.length > 200
+  ) {
+    throw new TypeError('Veritabanı sayfa isteği geçersiz.')
+  }
+
+  const info = await stat(path)
+  if (info.size > MAX_ACCESS_BYTES) {
+    throw new RangeError('Access veritabanı 100 MB okuma sınırını aşıyor.')
+  }
+  const bytes = await readFile(path)
+  try {
+    const reader = new MDBReader(bytes)
+    if (!reader.getTableNames().includes(tableName)) {
+      throw new Error('Seçilen veritabanı tablosu bulunamadı.')
+    }
+    const table = reader.getTable(tableName)
+    const search = rawSearch.trim().toLowerCase()
+    if (!search) {
+      const rows = table.getData({
+        rowOffset: rawPage * PAGE_SIZE,
+        rowLimit: PAGE_SIZE
+      }) as Array<Record<string, unknown>>
+      return {
+        rows: normalizeRows(rows),
+        page: rawPage,
+        pageSize: PAGE_SIZE,
+        totalRows: table.rowCount
+      }
+    }
+
+    const scanned = normalizeRows(
+      table.getData({ rowOffset: 0, rowLimit: MAX_ACCESS_SEARCH_SCAN }) as Array<
+        Record<string, unknown>
+      >
+    )
+    const matched = scanned.filter((row) =>
+      Object.values(row).some(
+        (cell) => cell !== null && String(cell).toLowerCase().includes(search)
+      )
+    )
+    const start = rawPage * PAGE_SIZE
+    return {
+      rows: matched.slice(start, start + PAGE_SIZE),
+      page: rawPage,
+      pageSize: PAGE_SIZE,
+      totalRows: matched.length
+    }
+  } catch (error) {
+    if (error instanceof RangeError || error instanceof TypeError) throw error
+    throw new Error(formatAccessError(error), { cause: error })
   }
 }

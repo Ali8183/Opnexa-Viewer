@@ -19,6 +19,10 @@ import { openParquetDatabase, openSqliteDatabase } from './database'
 import { detectFile } from './detect'
 import { openDiskImageFile } from './diskImage'
 import { openEbookFile } from './ebook'
+import { openAccessDatabase } from './database'
+import { openBlendFile } from './blend'
+import { openChmFile } from './chm'
+import { openPstFile } from './pst'
 import { parseExecutableFile } from './executable'
 import { openGISFile } from './gis'
 import {
@@ -110,7 +114,7 @@ describe('Netpbm, MBOX, Subtitles, XSPF and 50-case robustness suite', () => {
     expect(listing.entries.length).toBeGreaterThanOrEqual(1)
   })
 
-  it('handles 50 distinct corrupt, empty, truncated, oversized-header and random inputs without crashing or hanging', async () => {
+  it('handles 58 distinct corrupt, empty, truncated, oversized-header and random inputs without crashing or hanging', async () => {
     const pseudoRandom = Buffer.alloc(1024)
     for (let i = 0; i < pseudoRandom.length; i += 1) {
       pseudoRandom[i] = (i * 73 + 19) & 0xff
@@ -339,10 +343,40 @@ describe('Netpbm, MBOX, Subtitles, XSPF and 50-case robustness suite', () => {
           parseLogLines('\x00\xffERROR'),
           classifyDiffLine('\u0000+-')
         ]
+      ],
+      // 51-58: CHM, DjVu, Access, PST/OST, Blend, STEP corrupt inputs
+      [
+        '51-chm-trunc',
+        async () => openChmFile(await writeSample('bad.chm', Buffer.from('ITSF\x03\x00\x00\x00')))
+      ],
+      ['52-chm-random', async () => openChmFile(await writeSample('rand.chm', pseudoRandom))],
+      [
+        '53-mdb-corrupt',
+        async () =>
+          openAccessDatabase(
+            await writeSample('bad.mdb', Buffer.from('\x00\x01\x00\x00Standard Jet DB'))
+          )
+      ],
+      [
+        '54-accdb-random',
+        async () => openAccessDatabase(await writeSample('bad.accdb', pseudoRandom))
+      ],
+      [
+        '55-pst-trunc',
+        async () => openPstFile(await writeSample('bad.pst', Buffer.from('!BDN\x00\x00\x00\x00')))
+      ],
+      ['56-ost-random', async () => openPstFile(await writeSample('bad.ost', pseudoRandom))],
+      [
+        '57-blend-bad-magic',
+        async () => openBlendFile(await writeSample('bad.blend', pseudoRandom))
+      ],
+      [
+        '58-step-corrupt',
+        async () => openCadFile(await writeSample('bad.step', 'ISO-10303-21;\nCORRUPT'))
       ]
     ]
 
-    expect(cases).toHaveLength(50)
+    expect(cases).toHaveLength(58)
     for (const [label, runner] of cases) {
       await assertNoCrashOrHang(label, runner)
     }
