@@ -195,10 +195,23 @@
     `setWindowOpenHandler -> deny`), `monaco-editor` içindeki iç içe `dompurify`
     açığı `overrides` ile giderilerek `npm audit --omit=dev` **0 açık** düzeye
     indirildi; `security.test.ts` ve 50 senaryolu `robustness.test.ts` eklendi.
-  - Sürüm `1.0.0` NSIS kurulum paketi (`dist/openanyfile-1.0.0-setup.exe`,
-    `161,06 MiB` / `168.880.594` bayt) ile sessiz kurulum -> `OpenAnyFile.exe`
-    çalıştırma (pencere açılışı doğrulamalı) -> kapatma -> sessiz kaldırma yaşam
-    döngüsü doğrulandı.
+  - Sürüm `1.0.0` NSIS (`dist/openanyfile-1.0.0-setup.exe`, `161,06 MiB` /
+    `168.881.395` bayt) ve Portable (`dist/openanyfile-1.0.0-portable.exe`,
+    `143,98 MiB` / `150.976.784` bayt) dağıtım paketleri üretildi;
+    `dist/SHA256SUMS.txt` doğrulama özetleri çıkarıldı, NSIS sessiz kurulum ->
+    `OpenAnyFile.exe` çalıştırma (pencere açılışı doğrulamalı) -> kapatma ->
+    sessiz kaldırma yaşam döngüsü geçti.
+  - Gerçek LibreOffice dönüştürme doğrulaması (`RUN_REAL_LO_E2E=1`): Kalıcı
+    `OpenAnyFile-Components` dizinindeki `LibreOffice 26.2.7.3` (`soffice.exe`,
+    makro kapalı izole profil, 5 dk zaman aşımı) ile Türkçe karakterli
+    `.docx` (`22.620` bayt PDF) ve `.doc` (`23.401` bayt PDF) dosyaları PDF'e
+    dönüştürülüp `PdfViewer` içinde görüntülendi ve `pdfjs-dist` metin
+    katmanından `"Şeker ğümüş ışık İSTANBUL"` (`ş`, `ğ`, `ı`, `İ`) çıkarılarak
+    doğrulandı (`41/41` E2E testi tam geçti).
+  - Sürüm dağıtım notları ve belgeler: [CHANGELOG.md](<PROJECT_DIR>/CHANGELOG.md)
+    (`1.0.0`), [README.md](<PROJECT_DIR>/README.md)
+    (elle güncelleme, kod imzalama/SmartScreen ve lisans seçilmedi notu) güncellendi;
+    `electron-builder.yml` içindeki örnek `publish` URL'si kaldırıldı.
 
 ## Sırada
 
@@ -212,7 +225,8 @@
 - Uygulama içi paketlenen sidecar araçları (`ffmpeg`, `ffprobe`, `exiftool`,
   `7z`) çıkarılmamış olup ImageMagick (`0 MiB` pakette; isteğe bağlı `.7z`
   11,64 MiB) kullanıcı onayıyla sonradan indirilir. `openanyfile-1.0.0-setup.exe`
-  NSIS yükleyicisi **161,06 MiB (168.880.594 bayt)** boyutundadır.
+  NSIS yükleyicisi **161,06 MiB (168.881.395 bayt)**, `openanyfile-1.0.0-portable.exe`
+  **143,98 MiB (150.976.784 bayt)** boyutundadır.
 - Üretilen Windows `.exe` yükleyici ve portable çalıştırılabilirleri kod
   imzalama sertifikası olmadan oluşturulduğundan Windows SmartScreen uyarısı
   verebilir.
@@ -220,11 +234,10 @@
   yapılandırılmıştır; çevrimdışı kullanımda veya kullanıcı indirmeyi reddederse
   hafif/FFmpeg desteği olmayan dosyalar HexViewer'a düşer.
 - `downloadarchive.documentfoundation.org` üzerinden LibreOffice 26.2.7.3 MSI
-  (`373.121.024` bayt) arka plan göreviyle 1.272 sn (~21 dk) sürede gerçek ağdan
-  indirildi, SHA-256 (`480fecf7...`) doğrulandı ve `msiexec /a` kurulumu
-  tamamlandı (`installed: true`). Ancak dönüşüm kontrol betiği `%TEMP%` yolundan
-  `fflate` çözümleyemediği için gerçek `soffice.exe` DOCX/DOC dönüştürme
-  (`RUN_REAL_LO_E2E=1`) adımı bu oturumda yürütülmedi.
+  (`373.121.024` bayt) kurulumu kalıcı `OpenAnyFile-Components` dizinine
+  tamamlandı ve `RUN_REAL_LO_E2E=1` ile Türkçe `.docx` + `.doc` -> PDF dönüşümü
+  (`41/41` E2E geçti) doğrulandı; indirme hızı ağ koşullarına göre 2–21 dakika
+  arasında değişebilmektedir.
 - `pages`, `key`, `numbers`, `pub`, `wps` ve bazı Visio/Publisher içeriklerinin
   LibreOffice ile dönüştürülebilmesi belgedeki dosya özelliklerine bağlıdır;
   başarısız dönüşümlerde hata ve Hex fallback'i korunur.

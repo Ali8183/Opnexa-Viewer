@@ -64,4 +64,23 @@ Paket boyutunu küçük tutmak için büyük araçlar uygulama içine gömülmez
 - DRM şifreli `.mobi`/`.azw`/`.azw3`/`.kf8` e-kitaplar ve Python `.pkl`/`.pickle` serileştirmeleri teknik/güvenlik nedenleriyle yüklenmez.
 - Sıkıştırılmış (encapsulated JPEG/JPEG2000) çok-parçalı DICOM piksel verileri henüz dekode edilmez.
 - İkili Microsoft `.pst`/`.ost`, `.evtx`, `.dmp`, `.pdb`, `.blend`, `.indd`, `.vsdx` ve `.pcap`/`.pcapng` uzantıları `HexViewer` (`Hex | Strings | Entropi | Bilgi`) düzeyinde analiz edilir.
-- Windows ikili dosyaları kod imzalama sertifikası olmadan üretildiğinden ilk çalıştırmada Windows SmartScreen uyarısı gösterebilir.
+
+## Elle Güncelleme
+
+Gizlilik ve katı çevrimdışı güvenlik ilkesi gereği OpenAnyFile **otomatik güncelleme kontrolü yapmaz** ve arka planda herhangi bir sunucuya ağ isteği göndermez:
+
+1. Yeni sürüm yayınlandığında kurulum (`openanyfile-<sürüm>-setup.exe`) veya taşınabilir (`openanyfile-<sürüm>-portable.exe`) paketini ve yanında paylaşılan `SHA256SUMS.txt` dosyasını edinin.
+2. İndirdiğiniz dosyanın özetini doğrulayın (`Get-FileHash .\openanyfile-<sürüm>-setup.exe -Algorithm SHA256`) ve `SHA256SUMS.txt` içindeki değerle karşılaştırın.
+3. Doğrulama eşleştikten sonra yeni kurulum paketini çalıştırarak güncelleyin veya eski portable ikiliyi yenisiyle değiştirin. (Kullanıcı ayarlarınız ve `userData/components/` altında kurduğunuz isteğe bağlı bileşenler korunur.)
+
+## Kod İmzalama ve Windows SmartScreen
+
+Dağıtım paketleri şu aşamada ticari veya EV kod imzalama sertifikası olmadan üretildiğinden, Windows yeni veya imzasız çalıştırılabilir dosyalarda **Microsoft Defender SmartScreen** uyarısı gösterebilir (*"Windows kişisel bilgisayarınızı korudu"*). Sertifika edinildiğinde `electron-builder` üzerinden imzalı dağıtım almak için:
+
+1. Geçerli bir Authenticode kod imzalama sertifikası (`.pfx` veya bulut HSM / Azure Trusted Signing / donanım token) edinin.
+2. Sertifika bilgilerini ortam değişkenleriyle sağlayın (`CSC_LINK` ve `CSC_KEY_PASSWORD` veya EV token yapılandırması; gizli anahtarları asla repoya eklemeyin).
+3. `npm run build:win` komutunu çalıştırın ve imzayı doğrulayın (`signtool verify /pa /v dist\openanyfile-1.0.0-setup.exe`).
+
+## Lisans
+
+Bu projenin ana kaynak kodu için **henüz açık kaynak veya özel bir lisans seçilmemiştir** (lisans seçimi proje sahibinin kararına bırakılmıştır; bu nedenle depoda henüz `LICENSE` dosyası bulunmamaktadır). Paketle birlikte gelen ve kullanıcı onayıyla indirilen üçüncü taraf araç/kütüphanelerin lisans bildirimleri için [`docs/THIRD_PARTY_LICENSES.md`](docs/THIRD_PARTY_LICENSES.md) dosyasına ve uygulama içindeki **Hakkında** ekranına bakın.

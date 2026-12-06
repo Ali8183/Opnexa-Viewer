@@ -566,9 +566,10 @@ if (gotSingleInstanceLock) {
         join(app.getPath('temp'), 'EveryFileTypeOpen', 'conversion-cache')
       )
       const componentDirectory =
-        process.env.NODE_ENV === 'test'
+        process.env.TEST_COMPONENTS_DIR ||
+        (process.env.NODE_ENV === 'test'
           ? join(app.getPath('temp'), 'EveryFileTypeOpen', 'test-components')
-          : join(app.getPath('userData'), 'components')
+          : join(app.getPath('userData'), 'components'))
       componentManager = buildComponentManager(componentDirectory)
 
       // Set app user model id for windows

@@ -16,6 +16,9 @@ import * as XLSX from 'xlsx'
 import { runExecutable } from '../src/main/tools/run'
 import { getImageMagickEnvironment, getImagePageCount } from '../src/main/imageMagick'
 import { resolveToolPath } from '../src/main/tools/registry'
+import { ComponentManager } from '../src/main/components/manager'
+import { ConversionCache } from '../src/main/convert/cache'
+import { convertOfficeFile } from '../src/main/office/conversion'
 
 const root = resolve('.')
 const screenshots = join(root, 'e2e-screenshots')
@@ -505,8 +508,13 @@ function createWaveFile(): Buffer {
   return Buffer.concat([header, data])
 }
 
-async function dropFile(path: string, screenshotName: string, viewer: string): Promise<void> {
-  await page.evaluate(() => {
+async function dropFileOn(
+  targetPage: Page,
+  path: string,
+  screenshotName: string,
+  viewer: string
+): Promise<void> {
+  await targetPage.evaluate(() => {
     document.querySelector('#e2e-drop-source')?.remove()
     const input = document.createElement('input')
     input.id = 'e2e-drop-source'
@@ -515,8 +523,8 @@ async function dropFile(path: string, screenshotName: string, viewer: string): P
     input.style.opacity = '0'
     document.body.append(input)
   })
-  await page.locator('#e2e-drop-source').setInputFiles(path)
-  await page.evaluate(() => {
+  await targetPage.locator('#e2e-drop-source').setInputFiles(path)
+  await targetPage.evaluate(() => {
     const input = document.querySelector<HTMLInputElement>('#e2e-drop-source')
     const rootElement = document.querySelector('main.app')
     if (!input?.files?.[0] || !rootElement) throw new Error('E2E file drop target missing')
@@ -526,9 +534,9 @@ async function dropFile(path: string, screenshotName: string, viewer: string): P
       new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer })
     )
   })
-  await expect(page.getByText('Dosyayı bırakın')).toBeVisible()
-  await page.screenshot({ path: join(screenshots, `${screenshotName}-drag.png`) })
-  await page.evaluate(() => {
+  await expect(targetPage.getByText('Dosyayı bırakın')).toBeVisible()
+  await targetPage.screenshot({ path: join(screenshots, `${screenshotName}-drag.png`) })
+  await targetPage.evaluate(() => {
     const input = document.querySelector<HTMLInputElement>('#e2e-drop-source')
     const rootElement = document.querySelector('main.app')
     if (!input?.files?.[0] || !rootElement) throw new Error('E2E file drop target missing')
@@ -538,7 +546,11 @@ async function dropFile(path: string, screenshotName: string, viewer: string): P
       new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer })
     )
   })
-  await expect(page.getByText(`Görüntüleyici: ${viewer}`, { exact: true })).toBeVisible()
+  await expect(targetPage.getByText(`Görüntüleyici: ${viewer}`, { exact: true })).toBeVisible()
+}
+
+async function dropFile(path: string, screenshotName: string, viewer: string): Promise<void> {
+  return dropFileOn(page, path, screenshotName, viewer)
 }
 
 async function capture(name: string): Promise<void> {
@@ -844,35 +856,6 @@ test('lightweight Office previews render DOCX, workbook sheets and PPTX notes', 
   await expect(page.getByText('Presentation E2E title')).toBeVisible()
   await expect(page.getByText('Presentation E2E speaker notes')).toBeVisible()
   await capture('office-pptx')
-})
-
-test('real LibreOffice install converts DOCX when explicitly enabled', async () => {
-  test.skip(process.env.RUN_REAL_LO_E2E !== '1', 'Set RUN_REAL_LO_E2E=1 to download LibreOffice.')
-  test.setTimeout(20 * 60 * 1000)
-
-  await dropFile(fixtures.legacyDoc, 'real-libreoffice-prompt', 'OfficeViewer')
-  await page.getByRole('button', { name: 'İndir', exact: true }).click()
-  const promptError = page.locator('.office-component-prompt [role="alert"]')
-  const installOutcome = await Promise.race([
-    promptError.waitFor({ state: 'visible', timeout: 15 * 60 * 1000 }).then(() => 'error' as const),
-    page
-      .getByLabel(/PDF görüntüleyici$/)
-      .waitFor({ timeout: 15 * 60 * 1000 })
-      .then(() => 'ready' as const)
-  ])
-  if (installOutcome === 'error') {
-    throw new Error(`LibreOffice kurulumu başarısız: ${await promptError.innerText()}`)
-  }
-
-  await dropFile(fixtures.docx, 'real-libreoffice-docx', 'OfficeViewer')
-  await expect(page.getByLabel(/PDF görüntüleyici$/)).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByTestId('pdf-page-count')).toContainText('Sayfa 1 /')
-  await expect
-    .poll(() =>
-      page.getByTestId('pdf-page-canvas').evaluate((canvas: HTMLCanvasElement) => canvas.width)
-    )
-    .toBeGreaterThan(0)
-  await capture('real-libreoffice-docx')
 })
 
 test('component screen shows status and unsupported Office file offers Hex fallback', async () => {
@@ -1339,6 +1322,138 @@ test('30 file open-close cycles keep process memory bounded without runaway leak
   )
   expect(rssDeltaMiB).toBeLessThan(150)
   await sidebar.getByRole('button', { name: 'Klasörü kapat' }).click()
+})
+
+test('real LibreOffice converts Turkish DOCX and DOC into PDF rendered in PdfViewer with preserved glyphs', async () => {
+  test.skip(
+    process.env.RUN_REAL_LO_E2E !== '1',
+    'Set RUN_REAL_LO_E2E=1 to verify real LibreOffice DOCX/DOC conversion.'
+  )
+  test.setTimeout(25 * 60 * 1000)
+
+  // Kalıcı bileşen klasörü: test sonrası asla silinmez, varsa Range resume / kurulu soffice.exe yeniden kullanılır
+  const persistentComponentsDir =
+    process.env.TEST_COMPONENTS_DIR || join(tmpdir(), 'OpenAnyFile-Components')
+  const loManager = new ComponentManager(persistentComponentsDir, { platform: 'win32' })
+  await loManager.install('libreoffice')
+  const sofficePath = await loManager.getSofficePath()
+  if (!sofficePath) {
+    throw new Error(`LibreOffice kuruldu ancak soffice.exe bulunamadı: ${persistentComponentsDir}`)
+  }
+
+  const workDir = await mkdtemp(join(tmpdir(), 'openanyfile-real-lo-'))
+  const loUserDataDir = join(workDir, 'user-data')
+  await mkdir(loUserDataDir, { recursive: true })
+  const loCache = new ConversionCache(join(workDir, 'cache'))
+
+  const turkishSample = 'Şeker ğümüş ışık İSTANBUL'
+  const turkishDocxPath = join(workDir, 'turkish-real.docx')
+  await writeFile(
+    turkishDocxPath,
+    Buffer.from(
+      zipSync(
+        {
+          '[Content_Types].xml': strToU8(
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+          ),
+          '_rels/.rels': strToU8(
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'
+          ),
+          'word/document.xml': strToU8(
+            `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${turkishSample}</w:t></w:r></w:p></w:body></w:document>`
+          )
+        },
+        { level: 0 }
+      )
+    )
+  )
+
+  const turkishDocPath = join(workDir, 'turkish-real.doc')
+  await writeFile(
+    turkishDocPath,
+    '{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Arial;}}\\uc1 \\u350?eker \\u287?\\u252?m\\u252?\\u351? \\u305?\\u351?\\u305?k \\u304?STANBUL}',
+    'ascii'
+  )
+
+  let loApp: ElectronApplication | null = null
+  try {
+    // 1) Ana süreç LibreOffice dönüştürmesi (makro kapalı, izole profil, zaman aşımı) + PDF metin doğrulaması
+    const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+    for (const [label, targetPath] of [
+      ['DOCX', turkishDocxPath],
+      ['DOC', turkishDocPath]
+    ] as const) {
+      let convertedPath: string
+      try {
+        const result = await convertOfficeFile(targetPath, {
+          cache: loCache,
+          binaryPath: sofficePath
+        })
+        convertedPath = result.path
+      } catch (cause) {
+        const rawErr = cause instanceof Error ? cause.message : String(cause)
+        throw new Error(`LibreOffice ${label} dönüştürmesi başarısız:\n${rawErr}`, { cause })
+      }
+      const pdfBytes = await readFile(convertedPath)
+      expect(pdfBytes.subarray(0, 5).toString('ascii')).toBe('%PDF-')
+      const loadingTask = getDocument({ data: new Uint8Array(pdfBytes), verbosity: 0 })
+      const pdfDoc = await loadingTask.promise
+      const firstPage = await pdfDoc.getPage(1)
+      const textContent = await firstPage.getTextContent()
+      const extractedText = textContent.items
+        .map((item) => ('str' in item ? item.str : ''))
+        .join('')
+      await loadingTask.destroy()
+      console.log(
+        `[Real LibreOffice ${label}] soffice=${sofficePath} pdfBytes=${pdfBytes.length} extractedText=${JSON.stringify(extractedText)}`
+      )
+      expect(extractedText).toContain('ş')
+      expect(extractedText).toContain('ğ')
+      expect(extractedText).toContain('ı')
+      expect(extractedText).toContain('İ')
+    }
+
+    // 2) Gerçek Electron penceresinde OfficeViewer -> PdfViewer akışını doğrula
+    const loEnv: Record<string, string | undefined> = {
+      ...process.env,
+      NODE_ENV: 'test',
+      TEST_COMPONENTS_DIR: persistentComponentsDir,
+      TEST_USER_DATA_DIR: loUserDataDir,
+      SKIP_SINGLE_INSTANCE_LOCK: '1'
+    }
+    delete loEnv.ELECTRON_RUN_AS_NODE
+    loApp = await electron.launch({
+      args: [
+        '--use-gl=swiftshader',
+        '--enable-unsafe-swiftshader',
+        '--ignore-gpu-blocklist',
+        join(root, 'out', 'main', 'index.js')
+      ],
+      env: loEnv
+    })
+    const loPage = await loApp.firstWindow()
+    await loPage.waitForSelector('.toolbar')
+
+    for (const [tag, targetPath] of [
+      ['real-libreoffice-turkish-docx', turkishDocxPath],
+      ['real-libreoffice-turkish-doc', turkishDocPath]
+    ] as const) {
+      await dropFileOn(loPage, targetPath, tag, 'OfficeViewer')
+      await expect(loPage.getByLabel(/PDF görüntüleyici$/)).toBeVisible({ timeout: 60_000 })
+      await expect(loPage.getByTestId('pdf-page-count')).toContainText('Sayfa 1 /')
+      await expect
+        .poll(() =>
+          loPage
+            .getByTestId('pdf-page-canvas')
+            .evaluate((canvas: HTMLCanvasElement) => canvas.width)
+        )
+        .toBeGreaterThan(0)
+      await loPage.screenshot({ path: join(screenshots, `${tag}.png`) })
+    }
+  } finally {
+    if (loApp) await loApp.close()
+    await rm(workDir, { recursive: true, force: true })
+  }
 })
 
 function createMinimalDxfFixture(): string {
