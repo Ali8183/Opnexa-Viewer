@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import type {
   ArchiveListing,
+  CadDocument,
   ComponentDownloadProgress,
   ConversionProgress,
   ConvertedMedia,
@@ -20,11 +21,13 @@ import type {
   GISDocument,
   HashProgress,
   ImageConversionResult,
+  LegacyDocument,
   MediaProbeInfo,
   MetadataGroup,
   ModelReadProgress,
   OfficePreview,
   OptionalComponentStatus,
+  ScientificDocument,
   StringsExtractionResult,
   ToolStatusSummary
 } from '../shared/types'
@@ -62,6 +65,10 @@ const api = {
     ipcRenderer.invoke('executable:open', path),
   openDiskImage: (path: string): Promise<DiskImageDocument> =>
     ipcRenderer.invoke('diskImage:open', path),
+  openCad: (path: string): Promise<CadDocument> => ipcRenderer.invoke('cad:open', path),
+  openScientific: (path: string): Promise<ScientificDocument> =>
+    ipcRenderer.invoke('scientific:open', path),
+  openLegacy: (path: string): Promise<LegacyDocument> => ipcRenderer.invoke('legacy:open', path),
   readFileChunk: (path: string, offset: number, length: number): Promise<FileChunkResult> =>
     ipcRenderer.invoke('analysis:readChunk', path, offset, length),
   searchFile: (

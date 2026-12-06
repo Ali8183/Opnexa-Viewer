@@ -870,3 +870,53 @@ button:hover {
   margin: 16px 24px 0;
   color: var(--ev-c-text-2);
 }
+
+.cad-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.cad-layers {
+  padding: 12px;
+  border: 1px solid var(--ev-c-gray-2);
+  border-radius: 6px;
+  background: var(--ev-c-black-soft);
+  max-height: 500px;
+  overflow: auto;
+}
+
+.cad-layers ul {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: grid;
+  gap: 6px;
+}
+
+.cad-layers label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cad-canvas,
+.scientific-canvas {
+  display: block;
+  max-width: 100%;
+  border: 1px solid var(--ev-c-gray-2);
+  border-radius: 6px;
+  background: #12151b;
+}
+
+.cad-thumbnail img {
+  max-width: 320px;
+  max-height: 240px;
+  border: 1px solid var(--ev-c-gray-2);
+  border-radius: 6px;
+}
+
+.scientific-canvas-block {
+  margin-bottom: 16px;
+}

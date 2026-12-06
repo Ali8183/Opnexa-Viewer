@@ -1,6 +1,7 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
 import type {
   ArchiveListing,
+  CadDocument,
   ComponentDownloadProgress,
   ConversionProgress,
   ConvertedMedia,
@@ -19,11 +20,13 @@ import type {
   GISDocument,
   HashProgress,
   ImageConversionResult,
+  LegacyDocument,
   MediaProbeInfo,
   MetadataGroup,
   ModelReadProgress,
   OfficePreview,
   OptionalComponentStatus,
+  ScientificDocument,
   StringsExtractionResult,
   ToolStatusSummary
 } from '../shared/types'
@@ -50,6 +53,9 @@ declare global {
       openGIS(path: string): Promise<GISDocument>
       openExecutable(path: string): Promise<ExecutableDocument>
       openDiskImage(path: string): Promise<DiskImageDocument>
+      openCad(path: string): Promise<CadDocument>
+      openScientific(path: string): Promise<ScientificDocument>
+      openLegacy(path: string): Promise<LegacyDocument>
       readFileChunk(path: string, offset: number, length: number): Promise<FileChunkResult>
       searchFile(
         path: string,

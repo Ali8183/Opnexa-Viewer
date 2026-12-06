@@ -85,13 +85,25 @@
 - Evrensel Dosya Analizi (`HexViewer`): `Hex | Strings | Entropi | Bilgi`
   sekmeleri, chunk okuma, `Ctrl+G` offset atlama, hex/metin arama, ASCII/UTF-16LE
   strings çıkarımı, SVG Shannon entropi grafiği ve akışlı MD5/SHA-1/SHA-256.
+- `ELECTRON_RUN_AS_NODE=1` oturum değişkenini alt süreçte temizleyen
+  `scripts/run-without-run-as-node.mjs` sarmalayıcısı ve tüm viewer hatalarında
+  otomatik Analiz (HexViewer) düşüşü.
+- `CadViewer`: `dxf-parser` ile 2B DXF çizimi (katman aç/kapat, yakınlaştırma,
+  kaydırma, sığdırma, sınır kutusu), DWG sürüm/thumbnail/ExifTool bilgisi ve
+  STEP/IGES/BREP başlık incelemesi.
+- `ScientificViewer`: `jsfive` (HDF5), `netcdfjs` (NetCDF), FITS başlık/2B
+  canvas (Min-Max/ZScale), `dicom-parser` (maskeli hasta alanları + piksel
+  önizleme), NumPy `.npy`/`.npz`, Pickle güvenlik engeli ve MATLAB v5/v7.3.
+- Eski ve nadir format eklentileri: `.torrent`, `.ics`/`.vcf`, `.eml`/`.msg`
+  (sandbox HTML iframe), `.plist` (binary/XML), `.reg`, `.lnk`, `.url`/`.desktop`,
+  `.pem`/`.crt`/`.cer` (özel anahtar maskeleme), `.har`, `.jsonl`/`.ndjson`,
+  `.srt`/`.vtt`/`.ass`, `.m3u`/`.m3u8`/`.pls` ve ek SQLite uzantıları
+  (`.db3`/`.s3db`/`.sl3`).
 
 ## Sırada
 
 - Disk imajları dışındaki ham imaj dosya sistemi içerik ağaçları (yalnız 7-Zip'in desteklemediği özel FS ayrıştırması).
-- CAD formatları.
-- Bilimsel formatlar (HDF5/NetCDF).
-- Eski formatlar.
+- İsteğe bağlı bileşen adayı: STEP/IGES/BREP tam 3B geometri görüntüleme için `opencascade.js`.
 - Paketleme ve boyut küçültme (ImageMagick'in isteğe bağlı bileşen yapılması).
 - Performans iyileştirmeleri.
 
@@ -122,3 +134,12 @@
 - HexViewer içinde dosya metin dizelerinin çıkarımı, entropi ve hash analizi
   eklendi; ancak `.exe`/`.elf` dışındaki sıkıştırılmış ikili içindeki sembollerin
   tam sembol çözümü (PDB/DWARF) kapsam dışıdır.
+- DWG vektör geometrisi doğrudan çizilmez (yalnızca sürüm başlığı, gömülü
+  küçük resim ve ExifTool metadata gösterilir); STEP/IGES/BREP 3B katı model
+  çizimi `opencascade.js` isteğe bağlı bileşeni gerektirir.
+- Sıkıştırılmış veya çok-parçalı (encapsulated JPEG/JPEG2000) DICOM piksel
+  verileri henüz dekode edilmez; yalnızca sıkıştırılmamış 8/16-bit piksel
+  verisi çizilir.
+- `.msg` dosyaları için tam MAPI ikili ayrıştırıcı yerine OLE2 konteynerinden
+  çıkarılan UTF-16LE metin blokları gösterilir; Python Pickle (`.pkl`/`.pickle`)
+  ve object dtype `.npy` dizileri güvenlik nedeniyle yüklenmez.

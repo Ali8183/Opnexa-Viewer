@@ -32,6 +32,9 @@ import { inspectGISFile, openGISFile } from './gis'
 import { openParquetDatabase, openSqliteDatabase, readSqliteDatabasePage } from './database'
 import { parseExecutableFile } from './executable'
 import { openDiskImageFile } from './diskImage'
+import { openCadFile } from './cad'
+import { openScientificFile } from './scientific'
+import { openLegacyFormatFile } from './legacyFormats'
 import {
   analyzeFileEntropy,
   computeFileHashes,
@@ -41,6 +44,7 @@ import {
   searchFileBytes
 } from './analysis'
 import type {
+  CadDocument,
   ComponentDownloadProgress,
   ConversionProgress,
   DiskImageDocument,
@@ -55,9 +59,11 @@ import type {
   DatabasePage,
   GISDocument,
   HashProgress,
+  LegacyDocument,
   ModelReadProgress,
   OptionalComponentStatus,
   OfficePreview,
+  ScientificDocument,
   StringsExtractionResult,
   ToolStatusSummary
 } from '../shared/types'
@@ -475,7 +481,9 @@ app
       const authorizedPath = requireAuthorizedPath(path)
       const extension = extname(authorizedPath).slice(1).toLowerCase()
       if (extension === 'parquet') return openParquetDatabase(authorizedPath)
-      if (['db', 'sqlite', 'sqlite3'].includes(extension)) return openSqliteDatabase(authorizedPath)
+      if (['db', 'db3', 's3db', 'sl3', 'sqlite', 'sqlite3'].includes(extension)) {
+        return openSqliteDatabase(authorizedPath)
+      }
       throw new TypeError('Desteklenen veritabanı biçimi değil.')
     })
 
@@ -490,7 +498,11 @@ app
       ): Promise<DatabasePage> => {
         requireApplicationWindow(event.sender)
         const authorizedPath = requireAuthorizedPath(path)
-        if (!['db', 'sqlite', 'sqlite3'].includes(extname(authorizedPath).slice(1).toLowerCase())) {
+        if (
+          !['db', 'db3', 's3db', 'sl3', 'sqlite', 'sqlite3'].includes(
+            extname(authorizedPath).slice(1).toLowerCase()
+          )
+        ) {
           throw new TypeError('Sayfalı satır okuma yalnızca SQLite için desteklenir.')
         }
         return readSqliteDatabasePage(authorizedPath, tableName, page, search)
@@ -513,6 +525,24 @@ app
       requireApplicationWindow(event.sender)
       const authorizedPath = requireAuthorizedPath(path)
       return openDiskImageFile(authorizedPath, requireToolPath('7z', getToolRuntime()))
+    })
+
+    ipcMain.handle('cad:open', async (event, path: unknown): Promise<CadDocument> => {
+      requireApplicationWindow(event.sender)
+      const authorizedPath = requireAuthorizedPath(path)
+      return openCadFile(authorizedPath, resolveToolPath('exiftool', getToolRuntime()))
+    })
+
+    ipcMain.handle('scientific:open', async (event, path: unknown): Promise<ScientificDocument> => {
+      requireApplicationWindow(event.sender)
+      const authorizedPath = requireAuthorizedPath(path)
+      return openScientificFile(authorizedPath)
+    })
+
+    ipcMain.handle('legacy:open', async (event, path: unknown): Promise<LegacyDocument> => {
+      requireApplicationWindow(event.sender)
+      const authorizedPath = requireAuthorizedPath(path)
+      return openLegacyFormatFile(authorizedPath)
     })
 
     ipcMain.handle(

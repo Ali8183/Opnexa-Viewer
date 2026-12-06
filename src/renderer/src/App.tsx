@@ -45,27 +45,44 @@ function App(): React.JSX.Element {
       setLoadingProgress(0)
       setFileInfo(selectedFile)
       setContent(null)
-      const fileContent = selectedViewer?.loadContent
-        ? await selectedViewer.loadContent(selectedFile, { onProgress: setLoadingProgress })
-        : selectedViewer?.id === 'media'
-          ? new Uint8Array()
-          : selectedViewer?.id === 'archive'
-            ? await window.api.listArchive(selectedFile.path)
-            : selectedViewer?.id === 'ebook'
-              ? await window.api.openEbook(selectedFile.path)
-              : selectedViewer?.id === 'text'
-                ? await window.api.readTextFile(
-                    selectedFile.path,
-                    selectedViewer.maxBytes(selectedFile)
-                  )
-                : await window.api.readFile(
-                    selectedFile.path,
-                    selectedViewer?.maxBytes(selectedFile) ?? 64 * 1024
-                  )
-      setFileInfo(selectedFile)
-      setContent(fileContent)
-      setForceHex(false)
-      setForceText(false)
+      try {
+        const fileContent = selectedViewer?.loadContent
+          ? await selectedViewer.loadContent(selectedFile, { onProgress: setLoadingProgress })
+          : selectedViewer?.id === 'media'
+            ? new Uint8Array()
+            : selectedViewer?.id === 'archive'
+              ? await window.api.listArchive(selectedFile.path)
+              : selectedViewer?.id === 'ebook'
+                ? await window.api.openEbook(selectedFile.path)
+                : selectedViewer?.id === 'text'
+                  ? await window.api.readTextFile(
+                      selectedFile.path,
+                      selectedViewer.maxBytes(selectedFile)
+                    )
+                  : await window.api.readFile(
+                      selectedFile.path,
+                      selectedViewer?.maxBytes(selectedFile) ?? 64 * 1024
+                    )
+        setFileInfo(selectedFile)
+        setContent(fileContent)
+        setForceHex(false)
+        setForceText(false)
+      } catch (viewerError) {
+        const message =
+          viewerError instanceof Error
+            ? viewerError.message
+            : 'Dosya açılırken bilinmeyen bir hata oluştu.'
+        setError(`${message} Dosya Analiz (Hex) görünümünde açıldı.`)
+        if (selectedViewer && selectedViewer.id !== 'hex') {
+          const fallbackBytes = await window.api.readFile(selectedFile.path, 64 * 1024)
+          setFileInfo(selectedFile)
+          setContent(fallbackBytes)
+          setForceHex(true)
+          setForceText(false)
+        } else {
+          throw viewerError
+        }
+      }
       setMetadataOpen(false)
       setMetadataGroups([])
       setMetadataLoaded(false)

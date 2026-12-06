@@ -13,6 +13,18 @@ import { DatabaseViewer } from './databaseViewerPlugin'
 import { GISViewer } from './gisViewerPlugin'
 import { ExecutableViewer } from './executableViewerPlugin'
 import { DiskImageViewer } from './diskImageViewerPlugin'
+import { CadViewer } from './cadViewerPlugin'
+import { ScientificViewer } from './scientificViewerPlugin'
+import { TorrentViewer } from './torrentViewerPlugin'
+import { CalendarContactViewer } from './calendarContactViewerPlugin'
+import { EmailViewer } from './emailViewerPlugin'
+import { PlistViewer } from './plistViewerPlugin'
+import { ShortcutConfigViewer } from './shortcutConfigViewerPlugin'
+import { CertificateViewer } from './certificateViewerPlugin'
+import { HarViewer } from './harViewerPlugin'
+import { JsonlViewer } from './jsonlViewerPlugin'
+import { SubtitleViewer } from './subtitleViewerPlugin'
+import { PlaylistViewer } from './playlistViewerPlugin'
 
 export interface ViewerRegistry {
   registerViewer(viewer: Viewer): void
@@ -60,7 +72,19 @@ registerViewer(FontViewer)
 registerViewer(EbookViewer)
 registerViewer(OfficeViewer)
 registerViewer(ModelViewer)
+registerViewer(CadViewer)
+registerViewer(ScientificViewer)
 registerViewer(ExecutableViewer)
 registerViewer(DiskImageViewer)
+registerViewer(TorrentViewer)
+registerViewer(CalendarContactViewer)
+registerViewer(EmailViewer)
+registerViewer(PlistViewer)
+registerViewer(ShortcutConfigViewer)
+registerViewer(CertificateViewer)
+registerViewer(HarViewer)
+registerViewer(JsonlViewer)
+registerViewer(SubtitleViewer)
+registerViewer(PlaylistViewer)
 registerViewer(ArchiveViewer)
 registerViewer(HexViewer)

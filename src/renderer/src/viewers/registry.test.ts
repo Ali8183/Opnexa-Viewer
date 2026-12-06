@@ -13,6 +13,18 @@ import { DatabaseViewer } from './databaseViewerPlugin'
 import { ModelViewer } from './modelViewerPlugin'
 import { ExecutableViewer } from './executableViewerPlugin'
 import { DiskImageViewer } from './diskImageViewerPlugin'
+import { CadViewer } from './cadViewerPlugin'
+import { ScientificViewer } from './scientificViewerPlugin'
+import { TorrentViewer } from './torrentViewerPlugin'
+import { CalendarContactViewer } from './calendarContactViewerPlugin'
+import { EmailViewer } from './emailViewerPlugin'
+import { PlistViewer } from './plistViewerPlugin'
+import { ShortcutConfigViewer } from './shortcutConfigViewerPlugin'
+import { CertificateViewer } from './certificateViewerPlugin'
+import { HarViewer } from './harViewerPlugin'
+import { JsonlViewer } from './jsonlViewerPlugin'
+import { SubtitleViewer } from './subtitleViewerPlugin'
+import { PlaylistViewer } from './playlistViewerPlugin'
 
 vi.mock('./monacoSetup', () => ({
   monaco: {
@@ -219,6 +231,66 @@ describe('viewer scoring and selection', () => {
     expect(getViewer(isoMagic)).toBe(DiskImageViewer)
     expect(DiskImageViewer.canHandle(imgExt)).toBe(60)
     expect(getViewer(imgExt)).toBe(DiskImageViewer)
+  })
+
+  it('scores CAD, scientific, and legacy plugins by magic (>=90) or extension (60)', () => {
+    expect(getViewer(makeFileInfo({ extension: 'dxf', detectionSource: 'extension' }))).toBe(
+      CadViewer
+    )
+    expect(
+      getViewer(makeFileInfo({ extension: 'dwg', detectedFormat: 'dwg', detectionSource: 'magic' }))
+    ).toBe(CadViewer)
+    expect(
+      CadViewer.canHandle(
+        makeFileInfo({ extension: 'dwg', detectedFormat: 'dwg', detectionSource: 'magic' })
+      )
+    ).toBeGreaterThanOrEqual(90)
+
+    expect(
+      getViewer(makeFileInfo({ extension: 'h5', detectedFormat: 'hdf5', detectionSource: 'magic' }))
+    ).toBe(ScientificViewer)
+    expect(
+      getViewer(
+        makeFileInfo({ extension: 'fits', detectedFormat: 'fits', detectionSource: 'magic' })
+      )
+    ).toBe(ScientificViewer)
+    expect(getViewer(makeFileInfo({ extension: 'pkl', detectionSource: 'extension' }))).toBe(
+      ScientificViewer
+    )
+
+    expect(getViewer(makeFileInfo({ extension: 'db3', detectionSource: 'extension' }))).toBe(
+      DatabaseViewer
+    )
+    expect(getViewer(makeFileInfo({ extension: 'torrent', detectionSource: 'extension' }))).toBe(
+      TorrentViewer
+    )
+    expect(getViewer(makeFileInfo({ extension: 'ics', detectionSource: 'extension' }))).toBe(
+      CalendarContactViewer
+    )
+    expect(getViewer(makeFileInfo({ extension: 'eml', detectionSource: 'extension' }))).toBe(
+      EmailViewer
+    )
+    expect(getViewer(makeFileInfo({ extension: 'plist', detectionSource: 'extension' }))).toBe(
+      PlistViewer
+    )
+    expect(
+      getViewer(makeFileInfo({ extension: 'lnk', detectedFormat: 'lnk', detectionSource: 'magic' }))
+    ).toBe(ShortcutConfigViewer)
+    expect(getViewer(makeFileInfo({ extension: 'crt', detectionSource: 'extension' }))).toBe(
+      CertificateViewer
+    )
+    expect(getViewer(makeFileInfo({ extension: 'har', detectionSource: 'extension' }))).toBe(
+      HarViewer
+    )
+    expect(getViewer(makeFileInfo({ extension: 'jsonl', detectionSource: 'extension' }))).toBe(
+      JsonlViewer
+    )
+    expect(getViewer(makeFileInfo({ extension: 'srt', detectionSource: 'extension' }))).toBe(
+      SubtitleViewer
+    )
+    expect(getViewer(makeFileInfo({ extension: 'm3u', detectionSource: 'extension' }))).toBe(
+      PlaylistViewer
+    )
   })
 
   it('allows a new plugin to be registered without changing core selection code', () => {

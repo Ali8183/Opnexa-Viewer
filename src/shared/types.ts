@@ -324,6 +324,194 @@ export interface HashProgress {
   percent: number
 }
 
+export interface CadMetadataEntry {
+  key: string
+  value: string
+}
+
+export type CadDocument =
+  | {
+      kind: 'cad'
+      format: 'DWG' | 'STEP' | 'IGES' | 'BREP'
+      version: string | null
+      notice: string | null
+      fields: CadMetadataEntry[]
+      metadataGroups: MetadataGroup[]
+      thumbnailDataUrl: string | null
+    }
+  | {
+      kind: 'cad-dxf'
+      dxf: unknown
+    }
+
+export interface ScientificAttribute {
+  name: string
+  value: string
+}
+
+export interface ScientificTreeNode {
+  path: string
+  name: string
+  nodeType: 'group' | 'dataset' | 'variable'
+  shape: number[]
+  dtype: string | null
+  attributes: ScientificAttribute[]
+  previewValues: Array<string | number | boolean | null>
+  totalValues?: number
+}
+
+export interface FitsHeaderCard {
+  key: string
+  value: string
+  comment: string
+}
+
+export interface FitsHduInfo {
+  index: number
+  name: string
+  bitpix: number | null
+  naxis: number[]
+  cards: FitsHeaderCard[]
+}
+
+export interface FitsImagePreview {
+  width: number
+  height: number
+  min: number
+  max: number
+  zMin: number
+  zMax: number
+  data: number[]
+}
+
+export interface DicomTagEntry {
+  tag: string
+  vr: string
+  name: string
+  value: string
+  unmaskedValue?: string
+  sensitive: boolean
+}
+
+export interface DicomImagePreview {
+  width: number
+  height: number
+  samplesPerPixel: number
+  pixels: Uint8Array
+}
+
+export interface NumpyArraySummary {
+  name: string
+  dtype: string
+  shape: number[]
+  fortranOrder: boolean
+  previewValues: Array<string | number | boolean | null>
+  totalElements: number
+  warning?: string
+}
+
+export interface MatlabVariableSummary {
+  name: string
+  className: string
+  dimensions: number[]
+  previewValues: Array<string | number | boolean | null>
+}
+
+export type ScientificDocument =
+  | {
+      kind: 'scientific'
+      format: 'HDF5' | 'NetCDF'
+      version: string | null
+      nodes: ScientificTreeNode[]
+      truncated: boolean
+      globalAttributes: ScientificAttribute[]
+    }
+  | {
+      kind: 'scientific'
+      format: 'FITS'
+      hdus: FitsHduInfo[]
+      image: FitsImagePreview | null
+      truncated: boolean
+    }
+  | {
+      kind: 'scientific'
+      format: 'DICOM'
+      tags: DicomTagEntry[]
+      truncated: boolean
+      hasSensitiveTags: boolean
+      image: DicomImagePreview | null
+    }
+  | {
+      kind: 'scientific'
+      format: 'NumPy'
+      arrays: NumpyArraySummary[]
+      truncated: boolean
+    }
+  | {
+      kind: 'scientific'
+      format: 'Pickle'
+      blocked: true
+      blockReason: string
+    }
+  | {
+      kind: 'scientific'
+      format: 'MATLAB'
+      version: string
+      description: string | null
+      variables: MatlabVariableSummary[]
+      hdf5Nodes?: ScientificTreeNode[]
+      truncated: boolean
+    }
+
+export interface LegacyKeyValue {
+  key: string
+  value: string
+}
+
+export interface LegacyTableData {
+  columns: string[]
+  rows: string[][]
+  truncated?: boolean
+}
+
+export interface LegacyAttachment {
+  filename: string
+  mimeType: string
+  size: number
+}
+
+export type LegacyDocument =
+  | {
+      kind: 'legacy'
+      subKind:
+        | 'torrent'
+        | 'calendar'
+        | 'contact'
+        | 'plist'
+        | 'registry'
+        | 'shortcut'
+        | 'certificate'
+        | 'har'
+        | 'jsonl'
+        | 'subtitle'
+        | 'playlist'
+      title: string
+      summary: LegacyKeyValue[]
+      table?: LegacyTableData
+      rawJson?: string
+      warnings: string[]
+    }
+  | {
+      kind: 'legacy'
+      subKind: 'email'
+      title: string
+      headers: LegacyKeyValue[]
+      textBody: string | null
+      htmlBody: string | null
+      attachments: LegacyAttachment[]
+      warnings: string[]
+    }
+
 export type ViewerContent =
   | Uint8Array
   | string
@@ -334,6 +522,9 @@ export type ViewerContent =
   | GISDocument
   | ExecutableDocument
   | DiskImageDocument
+  | CadDocument
+  | ScientificDocument
+  | LegacyDocument
 
 export interface ViewerRenderContext {
   updateFileInfo?(changes: Partial<FileInfo>): void

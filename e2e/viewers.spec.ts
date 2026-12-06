@@ -1,3 +1,5 @@
+import { createSign, generateKeyPairSync } from 'node:crypto'
+import { spawn, spawnSync } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -210,6 +212,32 @@ endsolid triangle
       uniformBlock
     ])
   )
+  paths.dxf = await writeFixture('sample.dxf', createMinimalDxfFixture())
+  paths.corruptDxf = await writeFixture('broken.dxf', 'INVALID DXF CONTENT')
+  paths.fits = await writeFixture('image.fits', createMinimalFitsFixture())
+  paths.npy = await writeFixture('weights.npy', createMinimalNpyFixture())
+  paths.pkl = await writeFixture('unsafe.pkl', Buffer.from([0x80, 0x04, 0x95, 0x00]))
+  paths.eml = await writeFixture(
+    'sample.eml',
+    [
+      'From: sender@example.com',
+      'To: reader@example.com',
+      'Subject: E2E Email Test',
+      'Content-Type: multipart/mixed; boundary="E2E_BOUND"',
+      '',
+      '--E2E_BOUND',
+      'Content-Type: text/html; charset="utf-8"',
+      '',
+      '<p>E2E Email Body</p><script>window.__xss=1</script>',
+      '--E2E_BOUND',
+      'Content-Type: application/pdf',
+      'Content-Disposition: attachment; filename="report.pdf"',
+      '',
+      '%PDF-1.4',
+      '--E2E_BOUND--'
+    ].join('\r\n')
+  )
+  paths.crt = await writeFixture('cert.crt', createSelfSignedCertDerFixture())
   paths.wav = await writeFixture('sample.wav', createWaveFile())
   const ffmpegPath = appRequire('ffmpeg-static') as string
   const exifToolPath = appRequire('exiftool-vendored.exe') as string
@@ -259,6 +287,8 @@ endsolid triangle
     recursive: true,
     force: true
   })
+  const launchEnv = { ...process.env, NODE_ENV: 'test' }
+  delete launchEnv.ELECTRON_RUN_AS_NODE
   app = await electron.launch({
     args: [
       '--use-gl=swiftshader',
@@ -266,7 +296,7 @@ endsolid triangle
       '--ignore-gpu-blocklist',
       join(root, 'out', 'main', 'index.js')
     ],
-    env: { ...process.env, NODE_ENV: 'test' }
+    env: launchEnv
   })
   app.process().stdout?.on('data', (chunk: Buffer) => {
     electronOutput = `${electronOutput}${chunk.toString('utf8')}`.slice(-8000)
@@ -757,6 +787,248 @@ test('HexViewer analysis tabs extract strings, plot entropy chart, and compute f
   await capture('analysis-info')
   await awaitNoConsoleErrors()
 })
+
+test('npm run dev starts Electron cleanly even when ELECTRON_RUN_AS_NODE=1 is set', async () => {
+  const child = spawn('cmd.exe', ['/d', '/s', '/c', 'npm', 'run', 'dev'], {
+    cwd: root,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+  })
+  let combinedOutput = ''
+  const stripAnsi = (value: string): string =>
+    value.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '')
+  child.stdout?.on('data', (chunk: Buffer) => {
+    combinedOutput += stripAnsi(chunk.toString('utf8'))
+  })
+  child.stderr?.on('data', (chunk: Buffer) => {
+    combinedOutput += stripAnsi(chunk.toString('utf8'))
+  })
+
+  try {
+    await expect.poll(() => combinedOutput, { timeout: 25_000 }).toMatch(/http:\/\/localhost:\d+/i)
+    await expect.poll(() => combinedOutput, { timeout: 15_000 }).toMatch(/starting electron app/i)
+    await new Promise((resolveDelay) => setTimeout(resolveDelay, 2000))
+    expect(combinedOutput).not.toContain('bad option')
+    expect(child.exitCode).toBeNull()
+  } finally {
+    if (child.pid) {
+      if (process.platform === 'win32') {
+        spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' })
+      } else {
+        child.kill('SIGTERM')
+      }
+    }
+  }
+})
+
+test('CadViewer renders DXF geometry on canvas and corrupt DXF falls back to Analiz', async () => {
+  await dropFile(fixtures.dxf, 'cad-dxf', 'CadViewer')
+  const canvas = page.locator('.cad-canvas')
+  await expect(canvas).toBeVisible()
+  await expect(page.locator('.cad-layers')).toContainText('WALLS')
+  const nonBgPixels = await canvas.evaluate((el: HTMLCanvasElement) => {
+    const ctx = el.getContext('2d')
+    if (!ctx) return 0
+    const data = ctx.getImageData(0, 0, el.width, el.height).data
+    let count = 0
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] !== 0x12 || data[i + 1] !== 0x15 || data[i + 2] !== 0x1b) count += 1
+    }
+    return count
+  })
+  expect(nonBgPixels).toBeGreaterThan(20)
+  await capture('cad-dxf')
+
+  // Bozuk DXF Analiz (HexViewer) görünümüne düşmeli
+  await dropFile(fixtures.corruptDxf, 'cad-dxf-corrupt', 'HexViewer')
+  await expect(page.locator('.hex-viewer')).toBeVisible()
+  await expect(page.locator('.error-message')).toContainText('Analiz')
+  await capture('cad-dxf-corrupt-fallback')
+  await awaitNoConsoleErrors()
+})
+
+test('ScientificViewer renders FITS image canvas, NPY array, and blocks Pickle', async () => {
+  await dropFile(fixtures.fits, 'scientific-fits', 'ScientificViewer')
+  const fitsCanvas = page.locator('.scientific-canvas')
+  await expect(fitsCanvas).toBeVisible()
+  await expect(page.locator('.scientific-viewer')).toContainText('SIMPLE')
+  const hasGradient = await fitsCanvas.evaluate((el: HTMLCanvasElement) => {
+    const ctx = el.getContext('2d')
+    if (!ctx) return false
+    const data = ctx.getImageData(0, 0, el.width, el.height).data
+    const first = data[0]
+    for (let i = 4; i < data.length; i += 4) {
+      if (data[i] !== first) return true
+    }
+    return false
+  })
+  expect(hasGradient).toBe(true)
+  await capture('scientific-fits')
+
+  await dropFile(fixtures.npy, 'scientific-npy', 'ScientificViewer')
+  await expect(page.locator('.scientific-viewer')).toContainText('<f4')
+  await expect(page.locator('.scientific-viewer')).toContainText('1.5, 2.5, 3.5')
+  await capture('scientific-npy')
+
+  await dropFile(fixtures.pkl, 'scientific-pickle', 'ScientificViewer')
+  await expect(page.locator('.scientific-viewer')).toContainText('güvenlik nedeniyle yüklenmez')
+  await capture('scientific-pickle-blocked')
+  await awaitNoConsoleErrors()
+})
+
+test('Legacy EML and CRT viewers render headers, sandboxed email HTML, and X.509 certificate', async () => {
+  await dropFile(fixtures.eml, 'legacy-eml', 'EmailViewer')
+  await expect(page.locator('.legacy-viewer')).toContainText('E2E Email Test')
+  await expect(page.locator('.legacy-viewer')).toContainText('report.pdf')
+  const iframe = page.locator('.legacy-viewer iframe[sandbox=""]')
+  await expect(iframe).toBeVisible()
+  await expect(
+    page.frameLocator('.legacy-viewer iframe[sandbox=""]').locator('body')
+  ).toContainText('E2E Email Body')
+  await capture('legacy-eml')
+
+  await dropFile(fixtures.crt, 'legacy-crt', 'CertificateViewer')
+  await expect(page.locator('.legacy-viewer')).toContainText('e2e.example.local')
+  await expect(page.locator('.legacy-viewer')).toContainText('SHA-256 Parmak İzi')
+  await capture('legacy-crt')
+  await awaitNoConsoleErrors()
+})
+
+function createMinimalDxfFixture(): string {
+  return [
+    '0',
+    'SECTION',
+    '2',
+    'TABLES',
+    '0',
+    'TABLE',
+    '2',
+    'LAYER',
+    '0',
+    'LAYER',
+    '2',
+    'WALLS',
+    '70',
+    '0',
+    '62',
+    '7',
+    '0',
+    'ENDTAB',
+    '0',
+    'ENDSEC',
+    '0',
+    'SECTION',
+    '2',
+    'ENTITIES',
+    '0',
+    'LINE',
+    '8',
+    'WALLS',
+    '10',
+    '0',
+    '20',
+    '0',
+    '30',
+    '0',
+    '11',
+    '100',
+    '21',
+    '100',
+    '31',
+    '0',
+    '0',
+    'CIRCLE',
+    '8',
+    '0',
+    '10',
+    '50',
+    '20',
+    '50',
+    '40',
+    '30',
+    '0',
+    'ENDSEC',
+    '0',
+    'EOF'
+  ].join('\n')
+}
+
+function createMinimalFitsFixture(): Buffer {
+  const cards = [
+    'SIMPLE  =                    T / Standard FITS'.padEnd(80, ' '),
+    'BITPIX  =                   16 / 16-bit int'.padEnd(80, ' '),
+    'NAXIS   =                    2 / 2D'.padEnd(80, ' '),
+    'NAXIS1  =                    8 / Width'.padEnd(80, ' '),
+    'NAXIS2  =                    8 / Height'.padEnd(80, ' '),
+    'END'.padEnd(80, ' ')
+  ]
+  const hdr = Buffer.from(cards.join('').padEnd(2880, ' '), 'ascii')
+  const data = Buffer.alloc(2880, 0)
+  for (let i = 0; i < 64; i += 1) data.writeInt16BE(i * 100, i * 2)
+  return Buffer.concat([hdr, data])
+}
+
+function createMinimalNpyFixture(): Buffer {
+  const dict = "{'descr': '<f4', 'fortran_order': False, 'shape': (3,), }"
+  const pad = (64 - ((10 + dict.length + 1) % 64)) % 64
+  const hdrText = `${dict}${' '.repeat(pad)}\n`
+  const hdr = Buffer.alloc(10 + hdrText.length)
+  hdr[0] = 0x93
+  hdr.write('NUMPY', 1, 'ascii')
+  hdr[6] = 1
+  hdr[7] = 0
+  hdr.writeUInt16LE(hdrText.length, 8)
+  hdr.write(hdrText, 10, 'ascii')
+  const body = Buffer.alloc(12)
+  body.writeFloatLE(1.5, 0)
+  body.writeFloatLE(2.5, 4)
+  body.writeFloatLE(3.5, 8)
+  return Buffer.concat([hdr, body])
+}
+
+function createSelfSignedCertDerFixture(): Buffer {
+  const derLen = (len: number): Buffer =>
+    len < 128
+      ? Buffer.from([len])
+      : len < 256
+        ? Buffer.from([0x81, len])
+        : Buffer.from([0x82, len >> 8, len & 0xff])
+  const derTlv = (tag: number, content: Buffer): Buffer =>
+    Buffer.concat([Buffer.from([tag]), derLen(content.length), content])
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const spki = publicKey.export({ type: 'spki', format: 'der' }) as Buffer
+  const algId = Buffer.from([
+    0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b, 0x05, 0x00
+  ])
+  const cnVal = derTlv(0x0c, Buffer.from('e2e.example.local', 'utf8'))
+  const atv = derTlv(0x30, Buffer.concat([Buffer.from([0x06, 0x03, 0x55, 0x04, 0x03]), cnVal]))
+  const name = derTlv(0x30, derTlv(0x31, atv))
+  const validity = derTlv(
+    0x30,
+    Buffer.concat([
+      derTlv(0x17, Buffer.from('260101000000Z', 'ascii')),
+      derTlv(0x17, Buffer.from('300101000000Z', 'ascii'))
+    ])
+  )
+  const tbs = derTlv(
+    0x30,
+    Buffer.concat([
+      derTlv(0xa0, derTlv(0x02, Buffer.from([2]))),
+      derTlv(0x02, Buffer.from([1])),
+      algId,
+      name,
+      validity,
+      name,
+      spki
+    ])
+  )
+  const signer = createSign('sha256')
+  signer.update(tbs)
+  const sig = signer.sign(privateKey)
+  return derTlv(
+    0x30,
+    Buffer.concat([tbs, algId, derTlv(0x03, Buffer.concat([Buffer.from([0]), sig]))])
+  )
+}
 
 function createMinimalPe64Fixture(): Buffer {
   const buf = Buffer.alloc(0x400, 0)

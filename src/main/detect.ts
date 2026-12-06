@@ -8,19 +8,28 @@ export const CONTENT_ANALYSIS_LIMIT = 8 * 1024
 
 const extensionTypes: Record<string, { format: string; mimeType: string }> = {
   apk: { format: 'apk', mimeType: 'application/vnd.android.package-archive' },
+  ass: { format: 'ass', mimeType: 'text/plain' },
   avif: { format: 'avif', mimeType: 'image/avif' },
   bmp: { format: 'bmp', mimeType: 'image/bmp' },
+  brep: { format: 'brep', mimeType: 'application/x-brep' },
   '7z': { format: '7z', mimeType: 'application/x-7z-compressed' },
   bat: { format: 'bat', mimeType: 'text/plain' },
   c: { format: 'c', mimeType: 'text/x-c' },
   cab: { format: 'cab', mimeType: 'application/vnd.ms-cab-compressed' },
   cc: { format: 'cpp', mimeType: 'text/x-c++' },
+  cdf: { format: 'cdf', mimeType: 'application/x-netcdf' },
+  cer: { format: 'cer', mimeType: 'application/pkix-cert' },
   class: { format: 'class', mimeType: 'application/java-vm' },
+  crt: { format: 'crt', mimeType: 'application/x-x509-ca-cert' },
   csv: { format: 'csv', mimeType: 'text/csv' },
   css: { format: 'css', mimeType: 'text/css' },
   cpp: { format: 'cpp', mimeType: 'text/x-c++' },
   cs: { format: 'cs', mimeType: 'text/x-csharp' },
+  db: { format: 'sqlite', mimeType: 'application/x-sqlite3' },
+  db3: { format: 'sqlite', mimeType: 'application/x-sqlite3' },
+  dcm: { format: 'dcm', mimeType: 'application/dicom' },
   deb: { format: 'deb', mimeType: 'application/x-deb' },
+  desktop: { format: 'desktop', mimeType: 'application/x-desktop' },
   dex: { format: 'dex', mimeType: 'application/vnd.android.dex' },
   dll: { format: 'dll', mimeType: 'application/vnd.microsoft.portable-executable' },
   dmg: { format: 'dmg', mimeType: 'application/x-apple-diskimage' },
@@ -29,40 +38,77 @@ const extensionTypes: Record<string, { format: string; mimeType: string }> = {
     format: 'docx',
     mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   },
+  dwg: { format: 'dwg', mimeType: 'application/vnd.dwg' },
+  dxf: { format: 'dxf', mimeType: 'application/dxf' },
   dylib: { format: 'dylib', mimeType: 'application/x-mach-binary' },
   elf: { format: 'elf', mimeType: 'application/x-elf' },
+  eml: { format: 'eml', mimeType: 'message/rfc822' },
   exe: { format: 'exe', mimeType: 'application/vnd.microsoft.portable-executable' },
+  fit: { format: 'fits', mimeType: 'application/fits' },
+  fits: { format: 'fits', mimeType: 'application/fits' },
   gif: { format: 'gif', mimeType: 'image/gif' },
   go: { format: 'go', mimeType: 'text/x-go' },
   h: { format: 'h', mimeType: 'text/x-c' },
+  h5: { format: 'hdf5', mimeType: 'application/x-hdf5' },
+  har: { format: 'har', mimeType: 'application/json' },
+  hdf: { format: 'hdf5', mimeType: 'application/x-hdf5' },
+  hdf5: { format: 'hdf5', mimeType: 'application/x-hdf5' },
   hpp: { format: 'cpp', mimeType: 'text/x-c++' },
   htm: { format: 'html', mimeType: 'text/html' },
   html: { format: 'html', mimeType: 'text/html' },
+  ics: { format: 'ics', mimeType: 'text/calendar' },
+  igs: { format: 'iges', mimeType: 'model/iges' },
+  iges: { format: 'iges', mimeType: 'model/iges' },
   img: { format: 'img', mimeType: 'application/x-raw-disk-image' },
   ini: { format: 'ini', mimeType: 'text/plain' },
   iso: { format: 'iso', mimeType: 'application/x-iso9660-image' },
   jar: { format: 'jar', mimeType: 'application/java-archive' },
   jpeg: { format: 'jpeg', mimeType: 'image/jpeg' },
   jpg: { format: 'jpg', mimeType: 'image/jpeg' },
+  jsonl: { format: 'jsonl', mimeType: 'application/x-ndjson' },
   flac: { format: 'flac', mimeType: 'audio/flac' },
+  lnk: { format: 'lnk', mimeType: 'application/x-ms-shortcut' },
+  m3u: { format: 'm3u', mimeType: 'audio/x-mpegurl' },
+  m3u8: { format: 'm3u8', mimeType: 'application/vnd.apple.mpegurl' },
   m4a: { format: 'm4a', mimeType: 'audio/mp4' },
+  mat: { format: 'mat', mimeType: 'application/x-matlab-data' },
   mkv: { format: 'mkv', mimeType: 'video/x-matroska' },
   mp4: { format: 'mp4', mimeType: 'video/mp4' },
+  msg: { format: 'msg', mimeType: 'application/vnd.ms-outlook' },
   msi: { format: 'msi', mimeType: 'application/x-msi' },
+  nc: { format: 'netcdf', mimeType: 'application/x-netcdf' },
+  ndjson: { format: 'ndjson', mimeType: 'application/x-ndjson' },
+  npy: { format: 'npy', mimeType: 'application/x-npy' },
+  npz: { format: 'npz', mimeType: 'application/x-npz' },
   o: { format: 'o', mimeType: 'application/x-elf' },
   ocx: { format: 'ocx', mimeType: 'application/vnd.microsoft.portable-executable' },
   ogg: { format: 'ogg', mimeType: 'audio/ogg' },
+  pem: { format: 'pem', mimeType: 'application/x-pem-file' },
+  pickle: { format: 'pickle', mimeType: 'application/x-python-pickle' },
+  pkl: { format: 'pkl', mimeType: 'application/x-python-pickle' },
+  plist: { format: 'plist', mimeType: 'application/x-plist' },
+  pls: { format: 'pls', mimeType: 'audio/x-scpls' },
   rar: { format: 'rar', mimeType: 'application/vnd.rar' },
+  reg: { format: 'reg', mimeType: 'text/plain' },
   rpm: { format: 'rpm', mimeType: 'application/x-rpm' },
+  s3db: { format: 'sqlite', mimeType: 'application/x-sqlite3' },
   scr: { format: 'scr', mimeType: 'application/vnd.microsoft.portable-executable' },
+  sl3: { format: 'sqlite', mimeType: 'application/x-sqlite3' },
   so: { format: 'so', mimeType: 'application/x-elf' },
   squashfs: { format: 'squashfs', mimeType: 'application/x-squashfs' },
+  srt: { format: 'srt', mimeType: 'application/x-subrip' },
+  step: { format: 'step', mimeType: 'application/step' },
+  stp: { format: 'step', mimeType: 'application/step' },
   sys: { format: 'sys', mimeType: 'application/vnd.microsoft.portable-executable' },
   tar: { format: 'tar', mimeType: 'application/x-tar' },
   tgz: { format: 'tgz', mimeType: 'application/gzip' },
+  torrent: { format: 'torrent', mimeType: 'application/x-bittorrent' },
+  url: { format: 'url', mimeType: 'application/internet-shortcut' },
+  vcf: { format: 'vcf', mimeType: 'text/vcard' },
   vhd: { format: 'vhd', mimeType: 'application/x-vhd' },
   vhdx: { format: 'vhdx', mimeType: 'application/x-vhdx' },
   vmdk: { format: 'vmdk', mimeType: 'application/x-vmdk' },
+  vtt: { format: 'vtt', mimeType: 'text/vtt' },
   wasm: { format: 'wasm', mimeType: 'application/wasm' },
   wim: { format: 'wim', mimeType: 'application/x-ms-wim' },
   java: { format: 'java', mimeType: 'text/x-java-source' },
@@ -237,6 +283,81 @@ function detectCustomMagic(
         mimeType: 'application/x-squashfs',
         detectionSource: 'magic'
       }
+    }
+    if (tag === 'CDF\x01' || tag === 'CDF\x02') {
+      return {
+        detectedFormat: 'netcdf',
+        mimeType: 'application/x-netcdf',
+        detectionSource: 'magic'
+      }
+    }
+  }
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x48 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return { detectedFormat: 'hdf5', mimeType: 'application/x-hdf5', detectionSource: 'magic' }
+  }
+  if (bytes.length >= 10 && Buffer.from(bytes.subarray(0, 10)).toString('ascii') === 'SIMPLE  = ') {
+    return { detectedFormat: 'fits', mimeType: 'application/fits', detectionSource: 'magic' }
+  }
+  if (bytes.length >= 132 && Buffer.from(bytes.subarray(128, 132)).toString('ascii') === 'DICM') {
+    return { detectedFormat: 'dcm', mimeType: 'application/dicom', detectionSource: 'magic' }
+  }
+  if (
+    bytes.length >= 6 &&
+    bytes[0] === 0x93 &&
+    Buffer.from(bytes.subarray(1, 6)).toString('ascii') === 'NUMPY'
+  ) {
+    return { detectedFormat: 'npy', mimeType: 'application/x-npy', detectionSource: 'magic' }
+  }
+  if (
+    bytes.length >= 16 &&
+    Buffer.from(bytes.subarray(0, 16)).toString('ascii').includes('MATLAB 5.0')
+  ) {
+    return {
+      detectedFormat: 'mat',
+      mimeType: 'application/x-matlab-data',
+      detectionSource: 'magic'
+    }
+  }
+  if (
+    bytes.length >= 6 &&
+    /^AC10\d{2}$/.test(Buffer.from(bytes.subarray(0, 6)).toString('ascii'))
+  ) {
+    return { detectedFormat: 'dwg', mimeType: 'application/vnd.dwg', detectionSource: 'magic' }
+  }
+  if (
+    bytes.length >= 12 &&
+    Buffer.from(bytes.subarray(0, 12)).toString('ascii') === 'ISO-10303-21'
+  ) {
+    return { detectedFormat: 'step', mimeType: 'application/step', detectionSource: 'magic' }
+  }
+  if (bytes.length >= 6 && Buffer.from(bytes.subarray(0, 6)).toString('ascii') === 'bplist') {
+    return { detectedFormat: 'bplist', mimeType: 'application/x-plist', detectionSource: 'magic' }
+  }
+  if (
+    bytes.length >= 20 &&
+    bytes[0] === 0x4c &&
+    bytes[1] === 0x00 &&
+    bytes[2] === 0x00 &&
+    bytes[3] === 0x00 &&
+    bytes[4] === 0x01 &&
+    bytes[5] === 0x14 &&
+    bytes[6] === 0x02 &&
+    bytes[7] === 0x00
+  ) {
+    return {
+      detectedFormat: 'lnk',
+      mimeType: 'application/x-ms-shortcut',
+      detectionSource: 'magic'
     }
   }
   return null
