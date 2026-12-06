@@ -118,38 +118,51 @@ export function PostScriptViewerView({
         className="file-viewer postscript-component-prompt"
         aria-label="Ghostscript bileşeni"
       >
-        <p>
-          Bu dosya için {preview.component.name} bileşeni gerekli (~{sizeMb} MB). İndirilsin mi?
-        </p>
-        {downloading && (
-          <div className="office-download-progress" role="status">
-            <progress max={100} value={downloadProgress} />
-            <span>{downloadProgress}%</span>
-            <button
-              type="button"
-              onClick={() => {
-                if (downloadJobId.current) {
-                  void window.api.cancelComponentInstall(downloadJobId.current)
-                }
-              }}
-            >
-              İptal
-            </button>
-          </div>
+        {preview.component.configured ? (
+          <>
+            <p>
+              Bu dosya için {preview.component.name} bileşeni gerekli (~{sizeMb} MB). İndirilsin mi?
+            </p>
+            {downloading && (
+              <div className="office-download-progress" role="status">
+                <progress max={100} value={downloadProgress} />
+                <span>{downloadProgress}%</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (downloadJobId.current) {
+                      void window.api.cancelComponentInstall(downloadJobId.current)
+                    }
+                  }}
+                >
+                  İptal
+                </button>
+              </div>
+            )}
+            {downloadError && <p role="alert">{downloadError}</p>}
+            <div className="office-prompt-actions">
+              <button
+                type="button"
+                disabled={downloading}
+                onClick={() => void startDownload('ghostscript')}
+              >
+                İndir
+              </button>
+              <button type="button" onClick={() => context?.openAsHex?.()}>
+                Hex olarak aç
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p>{preview.component.name} bileşeni bu platform için yapılandırılmadı.</p>
+            <div className="office-prompt-actions">
+              <button type="button" onClick={() => context?.openAsHex?.()}>
+                Hex olarak aç
+              </button>
+            </div>
+          </>
         )}
-        {downloadError && <p role="alert">{downloadError}</p>}
-        <div className="office-prompt-actions">
-          <button
-            type="button"
-            disabled={downloading}
-            onClick={() => void startDownload('ghostscript')}
-          >
-            İndir
-          </button>
-          <button type="button" onClick={() => context?.openAsHex?.()}>
-            Hex olarak aç
-          </button>
-        </div>
       </section>
     )
   }

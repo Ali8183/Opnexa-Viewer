@@ -1,7 +1,13 @@
-import { useEffect, useState } from 'react'
-import type { FileInfo } from '../../../shared/types'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { FileInfo, OptionalComponentStatus, ViewerRenderContext } from '../../../shared/types'
 
-export function MediaViewerView({ file }: { file: FileInfo }): React.JSX.Element {
+export function MediaViewerView({
+  file,
+  context
+}: {
+  file: FileInfo
+  context?: ViewerRenderContext
+}): React.JSX.Element {
   const [failedMediaUrl, setFailedMediaUrl] = useState<string | null>(null)
   const [convertedMedia, setConvertedMedia] = useState<{
     filePath: string
@@ -13,6 +19,15 @@ export function MediaViewerView({ file }: { file: FileInfo }): React.JSX.Element
   const [conversionError, setConversionError] = useState<string | null>(null)
   const [mediaInfo, setMediaInfo] = useState<string[]>([])
   const [probeError, setProbeError] = useState<string | null>(null)
+  const [componentLookup, setComponentLookup] = useState<{
+    path: string
+    status: OptionalComponentStatus | null
+  } | null>(null)
+  const [downloadingComponent, setDownloadingComponent] = useState(false)
+  const [downloadProgress, setDownloadProgress] = useState(0)
+  const [downloadError, setDownloadError] = useState<string | null>(null)
+  const downloadJobId = useRef<string | null>(null)
+
   const isVideo = file.mimeType?.startsWith('video/') ?? false
   const convertedForCurrentFile = convertedMedia?.filePath === file.path
   const mediaUrl = convertedForCurrentFile ? convertedMedia.mediaUrl : file.mediaUrl
@@ -20,27 +35,47 @@ export function MediaViewerView({ file }: { file: FileInfo }): React.JSX.Element
     convertedForCurrentFile ||
     document.createElement(isVideo ? 'video' : 'audio').canPlayType(file.mimeType ?? '') !== ''
   const unplayable = !supportsNativePlayback || failedMediaUrl === mediaUrl
+  const ffmpegComponent = componentLookup?.path === file.path ? componentLookup.status : null
+  const needsFfmpegComponent = Boolean(ffmpegComponent && !ffmpegComponent.installed)
+
+  const loadMediaInfo = useCallback(async (): Promise<string[]> => {
+    const info = await window.api.getMediaInfo(file.path)
+    const streamLabels = info.streams.map((stream) => {
+      const dimensions = stream.width && stream.height ? ` ${stream.width}×${stream.height}` : ''
+      return `${stream.type}: ${stream.codec ?? 'bilinmiyor'}${dimensions}`
+    })
+    const duration =
+      info.durationSeconds === null
+        ? 'Süre: bilinmiyor'
+        : `Süre: ${info.durationSeconds.toFixed(2)} sn`
+    const bitrate =
+      info.bitrate === null
+        ? 'Bitrate: bilinmiyor'
+        : `Bitrate: ${Math.round(info.bitrate / 1000)} kb/sn`
+    return [duration, bitrate, ...streamLabels]
+  }, [file.path])
 
   useEffect(() => {
     let active = true
     void window.api
-      .getMediaInfo(file.path)
-      .then((info) => {
+      .getComponentStatuses()
+      .then((statuses) => {
         if (!active) return
-        const streamLabels = info.streams.map((stream) => {
-          const dimensions =
-            stream.width && stream.height ? ` ${stream.width}×${stream.height}` : ''
-          return `${stream.type}: ${stream.codec ?? 'bilinmiyor'}${dimensions}`
+        setComponentLookup({
+          path: file.path,
+          status: statuses.find((item) => item.id === 'ffmpeg') ?? null
         })
-        const duration =
-          info.durationSeconds === null
-            ? 'Süre: bilinmiyor'
-            : `Süre: ${info.durationSeconds.toFixed(2)} sn`
-        const bitrate =
-          info.bitrate === null
-            ? 'Bitrate: bilinmiyor'
-            : `Bitrate: ${Math.round(info.bitrate / 1000)} kb/sn`
-        setMediaInfo([duration, bitrate, ...streamLabels])
+      })
+      .catch(() => {
+        if (active) setComponentLookup({ path: file.path, status: null })
+      })
+
+    void loadMediaInfo()
+      .then((items) => {
+        if (active) {
+          setMediaInfo(items)
+          setProbeError(null)
+        }
       })
       .catch((error: unknown) => {
         if (active) {
@@ -50,7 +85,13 @@ export function MediaViewerView({ file }: { file: FileInfo }): React.JSX.Element
     return () => {
       active = false
     }
-  }, [file.path])
+  }, [file.path, loadMediaInfo])
+
+  useEffect(() => {
+    return () => {
+      if (downloadJobId.current) void window.api.cancelComponentInstall(downloadJobId.current)
+    }
+  }, [])
 
   useEffect(() => {
     if (!jobId) return
@@ -78,6 +119,42 @@ export function MediaViewerView({ file }: { file: FileInfo }): React.JSX.Element
     }
   }
 
+  const startComponentDownload = async (): Promise<void> => {
+    const newJobId = `component-${window.crypto.randomUUID()}`
+    downloadJobId.current = newJobId
+    const unsubscribe = window.api.onComponentProgress((update) => {
+      if (update.jobId === newJobId) setDownloadProgress(update.percent)
+    })
+    setDownloadingComponent(true)
+    setDownloadProgress(0)
+    setDownloadError(null)
+    try {
+      const status = await window.api.installComponent('ffmpeg', newJobId)
+      if (!status.installed) throw new Error('FFmpeg kurulumu tamamlanmadı.')
+      setComponentLookup({ path: file.path, status })
+      downloadJobId.current = null
+      void loadMediaInfo()
+        .then((items) => {
+          setMediaInfo(items)
+          setProbeError(null)
+        })
+        .catch(() => undefined)
+      await convertMedia()
+    } catch (cause) {
+      setDownloadError(
+        cause instanceof Error ? cause.message : 'Bileşen indirilirken bilinmeyen bir hata oluştu.'
+      )
+    } finally {
+      unsubscribe()
+      setDownloadingComponent(false)
+      downloadJobId.current = null
+    }
+  }
+
+  const cancelComponentDownload = (): void => {
+    if (downloadJobId.current) void window.api.cancelComponentInstall(downloadJobId.current)
+  }
+
   const cancelConversion = (): void => {
     if (jobId) void window.api.cancelConversion(jobId)
   }
@@ -100,8 +177,58 @@ export function MediaViewerView({ file }: { file: FileInfo }): React.JSX.Element
           ))}
         </ul>
       )}
-      {probeError && <p className="media-info-warning">{probeError}</p>}
-      {unplayable && (
+      {probeError && !needsFfmpegComponent && <p className="media-info-warning">{probeError}</p>}
+      {unplayable && needsFfmpegComponent && ffmpegComponent && (
+        <div className="media-conversion media-component-prompt" aria-label="FFmpeg bileşeni">
+          {ffmpegComponent.configured ? (
+            <>
+              <p className="media-error" role="alert">
+                Bu format doğrudan oynatılamıyor. FFmpeg bileşeni gerekli (~
+                {Math.max(1, Math.ceil(ffmpegComponent.sizeBytes / (1024 * 1024)))} MB). İndirilsin
+                mi?
+              </p>
+              {downloadingComponent && (
+                <div className="office-download-progress" role="status">
+                  <progress max={100} value={downloadProgress} />
+                  <span>{downloadProgress}%</span>
+                  <button type="button" onClick={cancelComponentDownload}>
+                    İptal
+                  </button>
+                </div>
+              )}
+              {downloadError && (
+                <p className="conversion-error" role="alert">
+                  {downloadError}
+                </p>
+              )}
+              <div className="office-prompt-actions">
+                <button
+                  type="button"
+                  onClick={() => void startComponentDownload()}
+                  disabled={downloadingComponent}
+                >
+                  İndir
+                </button>
+                <button type="button" onClick={() => context?.openAsHex?.()}>
+                  Hex olarak aç
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="media-error" role="alert">
+                {ffmpegComponent.name} bileşeni bu platform için yapılandırılmadı.
+              </p>
+              <div className="office-prompt-actions">
+                <button type="button" onClick={() => context?.openAsHex?.()}>
+                  Hex olarak aç
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+      {unplayable && !needsFfmpegComponent && (
         <div className="media-conversion">
           <p className="media-error" role="alert">
             Bu format doğrudan oynatılamıyor, dönüştürme gerekir.
@@ -114,9 +241,16 @@ export function MediaViewerView({ file }: { file: FileInfo }): React.JSX.Element
               </button>
             </div>
           ) : (
-            <button type="button" onClick={() => void convertMedia()}>
-              Dönüştürerek aç
-            </button>
+            <div className="office-prompt-actions">
+              <button type="button" onClick={() => void convertMedia()}>
+                Dönüştürerek aç
+              </button>
+              {conversionError && (
+                <button type="button" onClick={() => context?.openAsHex?.()}>
+                  Hex olarak aç
+                </button>
+              )}
+            </div>
           )}
           {conversionError && (
             <p className="conversion-error" role="alert">

@@ -42,7 +42,7 @@ const audioExtensions = new Set([
   'wma'
 ])
 // ImageMagick kurulu değilken FFmpeg ile dönüştürülebilen görsel biçimleri
-export const convertibleImageExtensions = new Set(['tif', 'tiff', 'psd'])
+export const convertibleImageExtensions = new Set(['tif', 'tiff', 'psd', 'exr'])
 
 export interface ConvertOptions {
   cache: ConversionCache
@@ -100,11 +100,11 @@ export async function convertMediaFile(
             '-map',
             '0:a:0?',
             '-c:v',
-            'libx264',
-            '-preset',
-            'veryfast',
-            '-crf',
-            '23',
+            'libopenh264',
+            '-pix_fmt',
+            'yuv420p',
+            '-b:v',
+            '2M',
             '-c:a',
             'aac',
             '-b:a',

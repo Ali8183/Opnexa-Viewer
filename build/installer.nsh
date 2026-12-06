@@ -23,7 +23,7 @@
       ${NSD_Check} $OpenWithCheckbox
     ${EndIf}
 
-    ${NSD_CreateLabel} 0 36u 100% 36u "Bu secenek yalnizca sag tik -> Birlikte Ac listesine OpenAnyFile uygulamasini ekler. Mevcut dosya iliskilendirmelerinizi degistirmez."
+    ${NSD_CreateLabel} 0 36u 100% 36u "Bu secenek yalnizca sag tik -> Birlikte Ac listesine Opnexa Viewer uygulamasini ekler. Mevcut dosya iliskilendirmelerinizi degistirmez."
     Pop $1
 
     nsDialogs::Show
@@ -36,11 +36,11 @@
 
 !macro customInstall
   ${If} $RegisterOpenWith == ${BST_CHECKED}
-    WriteRegStr HKCU "Software\Classes\Applications\OpenAnyFile.exe\shell\open\command" "" '"$INSTDIR\OpenAnyFile.exe" "%1"'
-    WriteRegStr HKCU "Software\Classes\Applications\OpenAnyFile.exe" "FriendlyAppName" "OpenAnyFile"
+    WriteRegStr HKCU "Software\Classes\Applications\OpnexaViewer.exe\shell\open\command" "" '"$INSTDIR\OpnexaViewer.exe" "%1"'
+    WriteRegStr HKCU "Software\Classes\Applications\OpnexaViewer.exe" "FriendlyAppName" "Opnexa Viewer"
   ${EndIf}
 !macroend
 
 !macro customUnInstall
-  DeleteRegKey HKCU "Software\Classes\Applications\OpenAnyFile.exe"
+  DeleteRegKey HKCU "Software\Classes\Applications\OpnexaViewer.exe"
 !macroend

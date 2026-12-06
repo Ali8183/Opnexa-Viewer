@@ -23,19 +23,40 @@ describe('sidecar tool registry', () => {
     expect(toolRegistry.exiftool.versionArgs).toEqual(['-ver'])
   })
 
-  it('resolves development binaries from node_modules', async () => {
+  it('resolves component FFmpeg and FFprobe binaries and platform-specific ExifTool', async () => {
     tempDirectory = await mkdtemp(join(tmpdir(), 'tool-registry-'))
-    const binary = join(tempDirectory, 'node_modules', 'ffmpeg-static', 'ffmpeg.exe')
-    await mkdir(join(tempDirectory, 'node_modules', 'ffmpeg-static'), { recursive: true })
-    await writeFile(binary, 'test')
+    const ffmpegBin = join(tempDirectory, 'components', 'ffmpeg', '8.1.4', 'bin', 'ffmpeg.exe')
+    const ffprobeBin = join(tempDirectory, 'components', 'ffmpeg', '8.1.4', 'bin', 'ffprobe.exe')
+    await mkdir(join(ffmpegBin, '..'), { recursive: true })
+    await writeFile(ffmpegBin, 'test')
+    await writeFile(ffprobeBin, 'test')
 
     expect(
       resolveToolPath('ffmpeg', {
-        packageBinaryPaths: { ffmpeg: binary },
+        componentFfmpegPath: ffmpegBin,
         projectRoot: tempDirectory,
+        isPackaged: true
+      })
+    ).toBe(ffmpegBin)
+    expect(
+      resolveToolPath('ffprobe', {
+        componentFfprobePath: ffprobeBin,
+        projectRoot: tempDirectory,
+        isPackaged: true
+      })
+    ).toBe(ffprobeBin)
+    expect(resolveToolPath('ffmpeg', { projectRoot: tempDirectory, isPackaged: true })).toBeNull()
+
+    const plExifTool = join(tempDirectory, 'exiftool-pl')
+    await writeFile(plExifTool, 'pl')
+    expect(
+      resolveToolPath('exiftool', {
+        packageBinaryPaths: { exiftool: plExifTool },
+        platform: 'linux',
+        arch: 'x64',
         isPackaged: false
       })
-    ).toBe(binary)
+    ).toBe(plExifTool)
   })
 
   it('maps packaged binaries under resources/app.asar.unpacked', async () => {

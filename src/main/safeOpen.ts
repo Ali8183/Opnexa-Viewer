@@ -5,11 +5,13 @@ import { extname } from 'node:path'
 export const BLOCKED_OPEN_EXTENSIONS = new Set([
   'apk',
   'app',
+  'appimage',
   'bat',
   'bin',
   'class',
   'cmd',
   'com',
+  'command',
   'cpl',
   'deb',
   'desktop',

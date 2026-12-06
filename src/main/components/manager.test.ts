@@ -9,7 +9,11 @@ import type { Server } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { runExecutable } from '../tools/run'
 import { ComponentManager } from './manager'
-import { componentRegistry, type ComponentDefinition } from './registry'
+import {
+  componentRegistry,
+  type ComponentArtifactDefinition,
+  type ComponentDefinition
+} from './registry'
 
 const payload = Buffer.from('fake LibreOffice package payload')
 const require = createRequire(import.meta.url)
@@ -43,19 +47,23 @@ describe('ComponentManager', () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  function definition(overrides: Partial<ComponentDefinition> = {}): ComponentDefinition {
+  function definition(overrides: Partial<ComponentArtifactDefinition> = {}): ComponentDefinition {
     return {
       id: 'libreoffice',
       name: 'LibreOffice test',
-      version: 'test',
-      url,
-      sha256: createHash('sha256').update(payload).digest('hex'),
-      sizeBytes: payload.length,
       installationFolderName: 'libreoffice',
-      archiveType: 'msi',
-      executableName: 'soffice.exe',
-      allowedHosts: ['127.0.0.1'],
-      ...overrides
+      platforms: {
+        'win32-x64': {
+          version: 'test',
+          url,
+          sha256: createHash('sha256').update(payload).digest('hex'),
+          sizeBytes: payload.length,
+          archiveType: 'msi',
+          executableName: 'soffice.exe',
+          allowedHosts: ['127.0.0.1'],
+          ...overrides
+        }
+      }
     }
   }
 
@@ -71,6 +79,7 @@ describe('ComponentManager', () => {
     return new ComponentManager(root, {
       registry: { libreoffice: component },
       platform: 'win32',
+      arch: 'x64',
       allowHttpLoopbackForTests,
       runInstaller
     })
@@ -85,6 +94,7 @@ describe('ComponentManager', () => {
     })
 
     expect(status.installed).toBe(true)
+    expect(status.configured).toBe(true)
     expect(progress.at(-1)).toBe(100)
     expect(await componentManager.getSofficePath()).toContain('soffice.exe')
     await componentManager.remove('libreoffice')
@@ -143,32 +153,57 @@ describe('ComponentManager', () => {
     await expect(manager().install('libreoffice')).rejects.toThrow(/HTTPS\/izin verilen alan adı/)
   })
 
-  it('validates all built-in component registry definitions', () => {
+  it('validates all built-in component registry definitions across platforms', () => {
     expect(Object.keys(componentRegistry).sort()).toEqual([
+      'ffmpeg',
       'ghostscript',
       'imagemagick',
       'libreoffice'
     ])
     for (const entry of Object.values(componentRegistry)) {
-      const parsedUrl = new URL(entry.url)
-      expect(parsedUrl.protocol).toBe('https:')
-      expect(entry.allowedHosts).toContain(parsedUrl.hostname.toLowerCase())
-      expect(entry.sha256).toMatch(/^[a-f0-9]{64}$/)
-      expect(entry.sizeBytes).toBeGreaterThan(0)
-      expect(entry.executableName).toBeTruthy()
-      expect(['msi', '7z']).toContain(entry.archiveType)
+      const artifacts = Object.values(entry.platforms)
+      expect(artifacts.length).toBeGreaterThan(0)
+      for (const artifact of artifacts) {
+        const parsedUrl = new URL(artifact.url)
+        expect(parsedUrl.protocol).toBe('https:')
+        expect(artifact.allowedHosts).toContain(parsedUrl.hostname.toLowerCase())
+        expect(artifact.sha256).toMatch(/^[a-f0-9]{64}$/)
+        expect(artifact.sizeBytes).toBeGreaterThan(0)
+        expect(artifact.executableName).toBeTruthy()
+        expect(['msi', '7z', 'zip', 'tar.xz']).toContain(artifact.archiveType)
+      }
     }
-    expect(componentRegistry.imagemagick.archiveType).toBe('7z')
-    expect(componentRegistry.imagemagick.executableName).toBe('magick.exe')
+    expect(componentRegistry.imagemagick.platforms['win32-x64']?.archiveType).toBe('7z')
+    expect(componentRegistry.imagemagick.platforms['win32-x64']?.executableName).toBe('magick.exe')
+    expect(componentRegistry.ffmpeg.platforms['win32-x64']?.executableName).toBe('ffmpeg.exe')
+    expect(componentRegistry.ffmpeg.platforms['win32-x64']?.probeExecutableName).toBe('ffprobe.exe')
   })
 
-  it('downloads and extracts a 7z archive component such as ImageMagick', async () => {
+  it('reports configured=false cleanly on unconfigured platforms like macOS', async () => {
+    const macManager = new ComponentManager(root, { platform: 'darwin', arch: 'arm64' })
+    const statuses = await macManager.getStatuses()
+    expect(statuses.every((item) => item.configured === false && item.installed === false)).toBe(
+      true
+    )
+    expect(await macManager.getFfmpegPath()).toBeNull()
+    expect(await macManager.getSofficePath()).toBeNull()
+    await expect(macManager.install('ffmpeg')).rejects.toThrow(/yapılandırılmadı/)
+  })
+
+  it('downloads and extracts a 7z/zip component such as ImageMagick and FFmpeg', async () => {
     if (!sevenZipPath) throw new Error('7za.exe test fixture is unavailable.')
     const sourceDir = join(root, 'archive-src')
-    const archivePath = join(root, 'imagemagick.7z')
+    const archivePath = join(root, 'ffmpeg.zip')
     await mkdir(sourceDir, { recursive: true })
-    await writeFile(join(sourceDir, 'magick.exe'), 'fake magick binary')
-    await runExecutable(sevenZipPath, ['a', '-y', archivePath, join(sourceDir, 'magick.exe')])
+    await writeFile(join(sourceDir, 'ffmpeg.exe'), 'fake ffmpeg binary')
+    await writeFile(join(sourceDir, 'ffprobe.exe'), 'fake ffprobe binary')
+    await runExecutable(sevenZipPath, [
+      'a',
+      '-y',
+      archivePath,
+      join(sourceDir, 'ffmpeg.exe'),
+      join(sourceDir, 'ffprobe.exe')
+    ])
     const archiveBytes = await readFile(archivePath)
 
     respond = (_request, response) => {
@@ -177,29 +212,36 @@ describe('ComponentManager', () => {
     }
 
     const component: ComponentDefinition = {
-      id: 'imagemagick',
-      name: 'ImageMagick test',
-      version: '7.1.2-36',
-      url: url.replace('/libreoffice.msi', '/imagemagick.7z'),
-      sha256: createHash('sha256').update(archiveBytes).digest('hex'),
-      sizeBytes: archiveBytes.length,
-      installationFolderName: 'imagemagick',
-      archiveType: '7z',
-      executableName: 'magick.exe',
-      allowedHosts: ['127.0.0.1']
+      id: 'ffmpeg',
+      name: 'FFmpeg test',
+      installationFolderName: 'ffmpeg',
+      platforms: {
+        'win32-x64': {
+          version: '8.1.4',
+          url: url.replace('/libreoffice.msi', '/ffmpeg.zip'),
+          sha256: createHash('sha256').update(archiveBytes).digest('hex'),
+          sizeBytes: archiveBytes.length,
+          archiveType: 'zip',
+          executableName: 'ffmpeg.exe',
+          probeExecutableName: 'ffprobe.exe',
+          allowedHosts: ['127.0.0.1']
+        }
+      }
     }
     const componentManager = new ComponentManager(root, {
-      registry: { imagemagick: component },
+      registry: { ffmpeg: component },
       platform: 'win32',
+      arch: 'x64',
       allowHttpLoopbackForTests: true,
       sevenZipPath
     })
 
-    const status = await componentManager.install('imagemagick')
+    const status = await componentManager.install('ffmpeg')
     expect(status.installed).toBe(true)
-    expect(await componentManager.getMagickPath()).toContain('magick.exe')
-    await componentManager.remove('imagemagick')
-    expect(await componentManager.getMagickPath()).toBeNull()
+    expect(await componentManager.getFfmpegPath()).toContain('ffmpeg.exe')
+    expect(await componentManager.getFfprobePath()).toContain('ffprobe.exe')
+    await componentManager.remove('ffmpeg')
+    expect(await componentManager.getFfmpegPath()).toBeNull()
   })
 
   it('retries up to 3 times on transient network interruptions and succeeds', async () => {

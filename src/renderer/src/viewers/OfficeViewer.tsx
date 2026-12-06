@@ -224,28 +224,41 @@ function ComponentRequired({
 
   return (
     <section className="file-viewer office-component-prompt" aria-label="LibreOffice bileşeni">
-      <p>
-        Bu dosya için {component.name} bileşeni gerekli (~{sizeMb} MB). İndirilsin mi?
-      </p>
-      {downloading && (
-        <div className="office-download-progress" role="status">
-          <progress max={100} value={progress} />
-          <span>{progress}%</span>
-          <button type="button" onClick={cancelDownload}>
-            İptal
-          </button>
-        </div>
+      {component.configured ? (
+        <>
+          <p>
+            Bu dosya için {component.name} bileşeni gerekli (~{sizeMb} MB). İndirilsin mi?
+          </p>
+          {downloading && (
+            <div className="office-download-progress" role="status">
+              <progress max={100} value={progress} />
+              <span>{progress}%</span>
+              <button type="button" onClick={cancelDownload}>
+                İptal
+              </button>
+            </div>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <div className="office-prompt-actions">
+            <button type="button" onClick={() => void startDownload()} disabled={downloading}>
+              İndir
+            </button>
+            <button type="button" onClick={() => context?.openAsHex?.()}>
+              Hex olarak aç
+            </button>
+          </div>
+          {file.size === 0 && <p>Boş Office dosyaları dönüştürülemez.</p>}
+        </>
+      ) : (
+        <>
+          <p>{component.name} bileşeni bu platform için yapılandırılmadı.</p>
+          <div className="office-prompt-actions">
+            <button type="button" onClick={() => context?.openAsHex?.()}>
+              Hex olarak aç
+            </button>
+          </div>
+        </>
       )}
-      {error && <p role="alert">{error}</p>}
-      <div className="office-prompt-actions">
-        <button type="button" onClick={() => void startDownload()} disabled={downloading}>
-          İndir
-        </button>
-        <button type="button" onClick={() => context?.openAsHex?.()}>
-          Hex olarak aç
-        </button>
-      </div>
-      {file.size === 0 && <p>Boş Office dosyaları dönüştürülemez.</p>}
     </section>
   )
 }

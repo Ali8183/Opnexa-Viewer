@@ -1,5 +1,5 @@
-appId: io.openanyfile.app
-productName: OpenAnyFile
+appId: io.github.ali8183.opnexaviewer
+productName: Opnexa Viewer
 compression: maximum
 electronLanguages:
   - tr
@@ -54,8 +54,6 @@ files:
   - '!node_modules/djvu-rs/**'
 asarUnpack:
   - resources/**
-  - node_modules/ffmpeg-static/**
-  - node_modules/ffprobe-static/**
   - node_modules/exiftool-vendored.exe/**
   - node_modules/exiftool-vendored.pl/**
   - node_modules/7zip-bin/**
@@ -70,8 +68,6 @@ extraResources:
     to: LICENSE
   - from: docs/THIRD_PARTY_LICENSES.md
     to: THIRD_PARTY_LICENSES.md
-  - from: node_modules/ffmpeg-static/ffmpeg.exe.LICENSE
-    to: licenses/ffmpeg-GPL-3.0.txt
   - from: node_modules/chmlib-ts/COPYING
     to: licenses/chmlib-ts-LGPL-2.1.txt
   - from: node_modules/occt-import-js/dist/license.occt-import-js.txt
@@ -80,12 +76,12 @@ extraResources:
     to: licenses/occt-LGPL-2.1.txt
   - from: node_modules/7zip-bin/LICENSE.txt
     to: licenses/7zip-bin-LICENSE.txt
-  - from: node_modules/exiftool-vendored.exe/LICENSE
+  - from: node_modules/exiftool-vendored/LICENSE
     to: licenses/exiftool-vendored-LICENSE.txt
   - from: node_modules/djvu-rs/LICENSE
     to: licenses/djvu-rs-MIT.txt
 win:
-  executableName: OpenAnyFile
+  executableName: OpnexaViewer
   target:
     - nsis
     - portable
@@ -135,9 +131,6 @@ win:
     - '!node_modules/occt-import-js/occt-import-js/**'
     - '!node_modules/occt-import-js/tools/**'
     - '!node_modules/djvu-rs/**'
-    - '!node_modules/ffprobe-static/bin/darwin/**'
-    - '!node_modules/ffprobe-static/bin/linux/**'
-    - '!node_modules/ffprobe-static/bin/win32/ia32/**'
     - '!node_modules/7zip-bin/linux/**'
     - '!node_modules/7zip-bin/mac/**'
     - '!node_modules/7zip-bin/win/arm64/**'
@@ -148,29 +141,51 @@ nsis:
   allowToChangeInstallationDirectory: true
   perMachine: false
   include: build/installer.nsh
-  artifactName: ${name}-${version}-setup.${ext}
+  artifactName: ${name}-${version}-win-${arch}-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
 portable:
-  artifactName: ${name}-${version}-portable.${ext}
+  artifactName: ${name}-${version}-win-${arch}-portable.${ext}
 mac:
+  identity: null
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     - NSCameraUsageDescription: Application requests access to the device's camera.
     - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
     - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
     - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+  files:
+    - '!node_modules/7zip-bin/linux/**'
+    - '!node_modules/7zip-bin/win/**'
+    - '!node_modules/exiftool-vendored.exe/**'
   notarize: false
+  artifactName: ${name}-${version}-mac-${arch}.${ext}
 dmg:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: ${name}-${version}-mac-${arch}.${ext}
 linux:
   target:
     - AppImage
-    - snap
     - deb
-  maintainer: electronjs.org
+  maintainer: alika <Ali8183@users.noreply.github.com>
   category: Utility
+  artifactName: ${name}-${version}-linux-${arch}.${ext}
+  files:
+    - '!node_modules/7zip-bin/mac/**'
+    - '!node_modules/7zip-bin/win/**'
+    - '!node_modules/7zip-bin/linux/arm/**'
+    - '!node_modules/7zip-bin/linux/arm64/**'
+    - '!node_modules/7zip-bin/linux/ia32/**'
+    - '!node_modules/exiftool-vendored.exe/**'
 appImage:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: ${name}-${version}-linux-${arch}.${ext}
 npmRebuild: false

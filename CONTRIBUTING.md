@@ -1,6 +1,6 @@
 # Katkı Rehberi (`CONTRIBUTING.md`)
 
-OpenAnyFile projesine katkı vermeden önce [`AGENTS.md`](AGENTS.md) ve [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) belgelerini inceleyin.
+Opnexa Viewer projesine katkı vermeden önce [`AGENTS.md`](AGENTS.md) ve [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) belgelerini inceleyin.
 
 ## Temel Kurallar
 

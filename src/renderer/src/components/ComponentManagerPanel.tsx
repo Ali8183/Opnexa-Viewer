@@ -67,10 +67,16 @@ export function ComponentManagerPanel({ onClose }: { onClose: () => void }): Rea
             <div>
               <strong>{component.name}</strong>
               <p>
-                Sürüm {component.version} ·{' '}
-                {component.installed
-                  ? 'Kurulu'
-                  : `Kurulu değil (~${Math.ceil(component.sizeBytes / (1024 * 1024))} MB)`}
+                {component.configured ? (
+                  <>
+                    Sürüm {component.version} ·{' '}
+                    {component.installed
+                      ? 'Kurulu'
+                      : `Kurulu değil (~${Math.ceil(component.sizeBytes / (1024 * 1024))} MB)`}
+                  </>
+                ) : (
+                  'Bu platform için yapılandırılmadı.'
+                )}
               </p>
             </div>
             {component.installed && (
@@ -81,8 +87,8 @@ export function ComponentManagerPanel({ onClose }: { onClose: () => void }): Rea
           </section>
         ))}
       <p className="components-hint">
-        İsteğe bağlı bileşenler, desteklenmeyen Office belgeleri, gelişmiş görseller veya EPS/PS
-        belgeleri açıldığında indirilebilir.
+        İsteğe bağlı bileşenler, desteklenmeyen Office belgeleri, gelişmiş görseller, ses/video
+        dönüştürme veya EPS/PS belgeleri açıldığında indirilebilir.
       </p>
     </section>
   )

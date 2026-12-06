@@ -227,8 +227,18 @@
     - `AboutModal` içine varsayılanı yapılandırılmamış elle **"Güncellemeleri denetle"** düğmesi (`src/main/updateCheck.ts`, `SettingsModal` bilgi notu, `appMetadata.ts` placeholder, `api.github.com` izin listesi, 10 sn zaman aşımı, 256 KiB yanıt limiti, SemVer karşılaştırması, 500 karakter sürüm notu, `shell.openExternal` alan adı kilidi) ve `updateCheck.test.ts` + E2E testi eklendi.
     - `openanyfile-1.0.0-setup.exe` (**164,00 MiB** / `171.968.050` bayt) ve `openanyfile-1.0.0-portable.exe` (**146,51 MiB** / `153.631.725` bayt) üretildi, `dist/SHA256SUMS.txt` güncellendi (`ecc3c0de...` / `44873e34...`) ve kurulum içi `LICENSE`/`licenses/*`/`chmlib-ts`/`occt-import-js` + NSIS sessiz kurulum/açılış/kaldırma döngüsü doğrulandı.
 
+  - Geçmiş temizliği, **Opnexa Viewer** yeniden adlandırması, isteğe bağlı LGPL FFmpeg ve çok platformlu hazırlık:
+    - `backup-before-rewrite` dalı ve repo dışı `../backup.bundle` (`1.443.162` bayt) yedekleri alındıktan sonra `git-filter-repo` (`2.47.0`) ile `master` dalındaki tüm 20 commit'te kişisel yollar (`<PROJECT_DIR>`, `<USER_HOME>`, `<TEMP>`), gerçek ad varyantları ve commit yazar adları (`alika <Ali8183@users.noreply.github.com>`) temizlendi; `privacy.test.ts` Unix kullanıcı yolları, bulut klasörleri ve kişisel ad kalıplarını yakalayacak şekilde genişletildi.
+    - Ürün kimliği [`src/shared/appMetadata.ts`](src/shared/appMetadata.ts) üzerinden `Opnexa Viewer` (`opnexa-viewer`, `io.github.ali8183.opnexaviewer`, `OpnexaViewer`, `githubOwner: 'Ali8183'`, `githubRepo: 'Opnexa-Viewer'`) olarak birleştirildi; `LICENSE` ve `package.json` `author` alanı `alika` yapıldı; `README.md` marka/ilk çalıştırma/platform matrisi eklendi.
+    - `ffmpeg-static` ve `ffprobe-static` (GPLv3) kaldırılarak `BtbN/FFmpeg-Builds` `autobuild-2026-12-06-12-40` **LGPL (`8.1.4`)** isteğe bağlı bileşeni eklendi (`win32-x64` shared `.zip`, `81.596.952` bayt, SHA-256 `ad928fad...`; `linux-x64` static `.tar.xz`, `56.603.036` bayt, SHA-256 `9740b386...`); `src/main/convert/service.ts` MP4 video kodlayıcısı `libopenh264` ile güncellendi, `MediaViewer` ve `ImageViewer` (`tif`/`tiff`/`psd`/`exr` ImageMagick öncelikli, yoksa FFmpeg veya Hex istemi) bileşen istemine bağlandı. `RUN_REAL_FFMPEG_E2E=1` ile gerçek internet indirmesi + `.avi` / `.flv` dönüştürme doğrulandı.
+    - Çok platformlu hazırlık: `ComponentManager` platform/mimari (`win32-x64`, `darwin-arm64`, `darwin-x64`, `linux-x64`) duyarlı hale getirildi (doğrulanmamış platformlarda `"yapılandırılmadı"` + Hex fallback), `exiftool-vendored` (`.exe`/`.pl`) ve `7zip-bin` platform başına paketlendi, `safeOpen.ts` macOS/Linux uzantılarını (`.app`, `.command`, `.pkg`, `.dmg`, `.sh`, `.desktop`, `.AppImage`, `.run`) engelledi, macOS `open-file` ve menü çubuğu eklendi.
+    - `.github/workflows/ci.yml` ve `.github/workflows/release.yml` (sadece `release` job'unda `contents: write`, sabitlenmiş action sürümleri, secrets gerektirmez, draft release + `SHA256SUMS.txt`) eklendi ve `js-yaml` ile doğrulandı.
+    - Windows paketleri: `opnexa-viewer-1.0.0-win-x64-setup.exe` (**127,40 MiB** / `133.589.428` bayt, önceki `164,00 MiB`'ye göre **-36,60 MiB / -%22,3**) ve `opnexa-viewer-1.0.0-win-x64-portable.exe` (**114,32 MiB** / `119.870.528` bayt, önceki `146,51 MiB`'ye göre **-32,19 MiB / -%22,0**) üretildi (`dist/SHA256SUMS.txt` güncellendi; NSIS kurulum/açılış/kaldırma ve `44/44` E2E geçti).
+
 ## Sırada
 
+- macOS (`darwin-arm64`/`darwin-x64`) ve Linux (`linux-x64`) yerli ortamlarda / CI çalıştırıcılarında kurulum paketi (`dmg`/`zip`/`AppImage`/`deb`) ve gerçek pencere doğrulaması (Windows yerelde çapraz çalıştırılamadığı için GitHub Actions üzerinde test edilecek).
+- macOS (`darwin-arm64`/`darwin-x64`) ile Linux (`linux-x64`) için ImageMagick, Ghostscript ve LibreOffice isteğe bağlı bileşen URL/SHA-256 doğrulamalarının tamamlanması.
 - Disk imajları dışındaki ham imaj dosya sistemi içerik ağaçları (yalnız 7-Zip'in desteklemediği özel FS ayrıştırması).
 - DWG vektör geometrisi, `.blend` tam 3B sahne oluşturma veya DRM'siz e-kitap dışındaki Calibre (`ebook-convert`) dönüşümleri için isteğe bağlı harici bileşen değerlendirmesi.
 - Şifreli `.accdb` (Access Crypto API) veya karmaşık sıkıştırılmış/parçalı DICOM piksel dekoder desteği.
@@ -236,26 +246,9 @@
 
 ## Bilinen sorunlar
 
-- Uygulama içi paketlenen sidecar araçları (`ffmpeg`, `ffprobe`, `exiftool`,
-  `7z`) çıkarılmamış olup ImageMagick (`0 MiB` pakette; isteğe bağlı `.7z`
-  11,64 MiB) kullanıcı onayıyla sonradan indirilir. `openanyfile-1.0.0-setup.exe`
-  NSIS yükleyicisi **164,00 MiB (171.968.050 bayt)**, `openanyfile-1.0.0-portable.exe`
-  **146,51 MiB (153.631.725 bayt)** boyutundadır.
-- `ffmpeg-static` (`ffmpeg.exe 6.1.1`) ve `ffprobe-static` (`ffprobe.exe 4.0.2`)
-  paketlenen Windows ikilileri `--enable-gpl --enable-version3` bayraklı GPLv3
-  derlemeleridir; ileride MIT dağıtımını sadeleştirmek için proje sahibinin
-  onayıyla isteğe bağlı indirmeye veya LGPL derlemeye taşınabilir.
-- Üretilen Windows `.exe` yükleyici ve portable çalıştırılabilirleri kod
-  imzalama sertifikası olmadan oluşturulduğundan Windows SmartScreen uyarısı
-  verebilir.
-- LibreOffice ve ImageMagick indirme bileşenleri yalnız Windows x64 için
-  yapılandırılmıştır; çevrimdışı kullanımda veya kullanıcı indirmeyi reddederse
-  hafif/FFmpeg desteği olmayan dosyalar HexViewer'a düşer.
-- `downloadarchive.documentfoundation.org` üzerinden LibreOffice 26.2.7.3 MSI
-  (`373.121.024` bayt) kurulumu kalıcı `OpenAnyFile-Components` dizinine
-  tamamlandı ve `RUN_REAL_LO_E2E=1` ile Türkçe `.docx` + `.doc` -> PDF dönüşümü
-  (`41/41` E2E geçti) doğrulandı; indirme hızı ağ koşullarına göre 2–21 dakika
-  arasında değişebilmektedir.
+- ImageMagick, Ghostscript ve LibreOffice yalnızca `win32-x64` için, FFmpeg (LGPL) ise `win32-x64` ve `linux-x64` için yapılandırılmıştır; `darwin-arm64` / `darwin-x64` üzerinde tüm isteğe bağlı bileşenler ve Linux'ta FFmpeg dışındakiler `"yapılandırılmadı"` durumu döndürür (yerel oynatma, dahili parser'lar ve Hex görünümü çalışmaya devam eder).
+- Üretilen kurulum ve taşınabilir ikililer kod imzalama / Apple notarization olmadan oluşturulduğundan ilk açılışta Windows SmartScreen, macOS Gatekeeper veya Linux `chmod +x` gerekebilir.
+- LibreOffice 26.2.7.3 (`373.121.024` bayt) ve FFmpeg LGPL (`81.596.952` bayt) gerçek ağ kurulumlarında indirme hızı ağ koşullarına göre değişebilir (`ComponentManager` 30 sn yanıt zaman aşımında otomatik `Range` devam ettirme kullanır).
 - `pages`, `key`, `numbers`, `pub`, `wps` ve bazı Visio/Publisher içeriklerinin
   LibreOffice ile dönüştürülebilmesi belgedeki dosya özelliklerine bağlıdır;
   başarısız dönüşümlerde hata ve Hex fallback'i korunur.

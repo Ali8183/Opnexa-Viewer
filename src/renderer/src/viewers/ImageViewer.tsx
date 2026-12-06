@@ -19,7 +19,7 @@ const rawImageExtensions = new Set([
   'rw2',
   'srw'
 ])
-const ffmpegSupportedExtensions = new Set(['tif', 'tiff', 'psd'])
+const ffmpegSupportedExtensions = new Set(['tif', 'tiff', 'psd', 'exr'])
 const ghostscriptUnsupportedExtensions = new Set(['eps', 'ai'])
 
 export function ImageViewerView({
@@ -192,7 +192,8 @@ export function ImageConversionViewer({
   const [mimeType, setMimeType] = useState<ImageConversionResult['mimeType']>('image/png')
   const [componentLookup, setComponentLookup] = useState<{
     path: string
-    status: OptionalComponentStatus | null
+    magick: OptionalComponentStatus | null
+    ffmpeg: OptionalComponentStatus | null
   } | null>(null)
   const [downloadingComponent, setDownloadingComponent] = useState(false)
   const [downloadProgress, setDownloadProgress] = useState(0)
@@ -202,10 +203,12 @@ export function ImageConversionViewer({
   const isRaw = rawImageExtensions.has(extension)
   const hasFfmpegFallback = ffmpegSupportedExtensions.has(extension)
   const isGhostscriptFormat = ghostscriptUnsupportedExtensions.has(extension)
-  const requiresMagickComponent = !isRaw && !hasFfmpegFallback && !isGhostscriptFormat
-  const checkingComponent = requiresMagickComponent && componentLookup?.path !== file.path
+  const requiresComponentCheck = !isRaw && !isGhostscriptFormat
+  const checkingComponent = requiresComponentCheck && componentLookup?.path !== file.path
   const magickComponent =
-    requiresMagickComponent && componentLookup?.path === file.path ? componentLookup.status : null
+    requiresComponentCheck && componentLookup?.path === file.path ? componentLookup.magick : null
+  const ffmpegComponent =
+    requiresComponentCheck && componentLookup?.path === file.path ? componentLookup.ffmpeg : null
 
   useEffect(() => {
     if (!jobId) return
@@ -245,7 +248,7 @@ export function ImageConversionViewer({
   )
 
   useEffect(() => {
-    if (!requiresMagickComponent) return
+    if (!requiresComponentCheck) return
     let active = true
     void window.api
       .getComponentStatuses()
@@ -253,16 +256,17 @@ export function ImageConversionViewer({
         if (!active) return
         setComponentLookup({
           path: file.path,
-          status: statuses.find((item) => item.id === 'imagemagick') ?? null
+          magick: statuses.find((item) => item.id === 'imagemagick') ?? null,
+          ffmpeg: statuses.find((item) => item.id === 'ffmpeg') ?? null
         })
       })
       .catch(() => {
-        if (active) setComponentLookup({ path: file.path, status: null })
+        if (active) setComponentLookup({ path: file.path, magick: null, ffmpeg: null })
       })
     return () => {
       active = false
     }
-  }, [file.path, requiresMagickComponent])
+  }, [file.path, requiresComponentCheck])
 
   useEffect(() => {
     if (!isRaw) return
@@ -279,7 +283,7 @@ export function ImageConversionViewer({
     if (jobId) void window.api.cancelConversion(jobId)
   }
 
-  const startComponentDownload = async (): Promise<void> => {
+  const startComponentDownload = async (componentId: 'imagemagick' | 'ffmpeg'): Promise<void> => {
     const newJobId = `component-${window.crypto.randomUUID()}`
     downloadJobId.current = newJobId
     const unsubscribe = window.api.onComponentProgress((update) => {
@@ -289,9 +293,16 @@ export function ImageConversionViewer({
     setDownloadProgress(0)
     setDownloadError(null)
     try {
-      const status = await window.api.installComponent('imagemagick', newJobId)
-      if (!status.installed) throw new Error('ImageMagick kurulumu tamamlanmadı.')
-      setComponentLookup({ path: file.path, status })
+      const status = await window.api.installComponent(componentId, newJobId)
+      if (!status.installed) throw new Error(`${status.name} kurulumu tamamlanmadı.`)
+      setComponentLookup((current) =>
+        current && current.path === file.path
+          ? {
+              ...current,
+              ...(componentId === 'imagemagick' ? { magick: status } : { ffmpeg: status })
+            }
+          : current
+      )
       downloadJobId.current = null
       await convertImage(pageIndex)
     } catch (cause) {
@@ -321,7 +332,7 @@ export function ImageConversionViewer({
     )
   }
 
-  if (requiresMagickComponent && checkingComponent) {
+  if (requiresComponentCheck && checkingComponent) {
     return (
       <section className="file-viewer image-conversion-viewer">
         <p role="status">Görsel bileşeni kontrol ediliyor…</p>
@@ -329,16 +340,34 @@ export function ImageConversionViewer({
     )
   }
 
-  if (requiresMagickComponent && magickComponent && !magickComponent.installed) {
-    const sizeMb = Math.max(1, Math.ceil(magickComponent.sizeBytes / (1024 * 1024)))
+  const preferredMissingComponent = hasFfmpegFallback
+    ? magickComponent?.installed || ffmpegComponent?.installed
+      ? null
+      : (ffmpegComponent ?? magickComponent)
+    : magickComponent && !magickComponent.installed
+      ? magickComponent
+      : null
+
+  if (preferredMissingComponent) {
+    const sizeMb = Math.max(1, Math.ceil(preferredMissingComponent.sizeBytes / (1024 * 1024)))
+    const canInstallMagickAsAlternative =
+      hasFfmpegFallback &&
+      magickComponent &&
+      !magickComponent.installed &&
+      magickComponent.configured
     return (
       <section
         className="file-viewer image-conversion-viewer image-component-prompt"
-        aria-label="ImageMagick bileşeni"
+        aria-label={`${preferredMissingComponent.name} bileşeni`}
       >
-        <p>
-          Bu dosya için {magickComponent.name} bileşeni gerekli (~{sizeMb} MB). İndirilsin mi?
-        </p>
+        {preferredMissingComponent.configured ? (
+          <p>
+            Bu dosya için {preferredMissingComponent.name} bileşeni gerekli (~{sizeMb} MB).
+            İndirilsin mi?
+          </p>
+        ) : (
+          <p>{preferredMissingComponent.name} bileşeni bu platform için yapılandırılmadı.</p>
+        )}
         {downloadingComponent && (
           <div className="office-download-progress" role="status">
             <progress max={100} value={downloadProgress} />
@@ -354,13 +383,28 @@ export function ImageConversionViewer({
           </p>
         )}
         <div className="office-prompt-actions">
-          <button
-            type="button"
-            onClick={() => void startComponentDownload()}
-            disabled={downloadingComponent}
-          >
-            İndir
-          </button>
+          {preferredMissingComponent.configured && (
+            <button
+              type="button"
+              onClick={() =>
+                void startComponentDownload(
+                  preferredMissingComponent.id as 'imagemagick' | 'ffmpeg'
+                )
+              }
+              disabled={downloadingComponent}
+            >
+              İndir
+            </button>
+          )}
+          {canInstallMagickAsAlternative && preferredMissingComponent.id !== 'imagemagick' && (
+            <button
+              type="button"
+              onClick={() => void startComponentDownload('imagemagick')}
+              disabled={downloadingComponent}
+            >
+              ImageMagick İndir
+            </button>
+          )}
           <button type="button" onClick={() => context?.openAsHex?.()}>
             Hex olarak aç
           </button>
@@ -374,7 +418,7 @@ export function ImageConversionViewer({
       <p>
         {isRaw
           ? 'RAW dosyasındaki gömülü JPEG önizlemesi aranıyor.'
-          : hasFfmpegFallback
+          : hasFfmpegFallback && !magickComponent?.installed
             ? 'Bu görsel biçimi doğrudan açılamıyor. FFmpeg veya ImageMagick ile PNG’ye dönüştürmeyi deneyin.'
             : 'Bu görsel biçimi doğrudan açılamıyor. ImageMagick ile PNG’ye dönüştürmeyi deneyin.'}
       </p>

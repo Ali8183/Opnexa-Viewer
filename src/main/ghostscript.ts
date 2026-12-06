@@ -2,7 +2,6 @@ import { readFile, rm, stat } from 'node:fs/promises'
 import { extname, resolve } from 'node:path'
 import type { PostScriptPreview } from '../shared/types'
 import type { ComponentManager } from './components/manager'
-import { componentRegistry } from './components/registry'
 import { ConversionCache, createCacheKey } from './convert/cache'
 import { runExecutable } from './tools/run'
 
@@ -76,13 +75,14 @@ export async function openPostScriptFile(
 
   const gsPath = await options.components.getGhostscriptPath()
   if (!gsPath) {
-    const def = componentRegistry.ghostscript
+    const def = await options.components.getStatus('ghostscript')
     return {
       kind: 'requires-component',
       component: {
         id: def.id,
         name: def.name,
-        sizeBytes: def.sizeBytes
+        sizeBytes: def.sizeBytes,
+        configured: def.configured
       }
     }
   }

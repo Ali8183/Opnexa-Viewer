@@ -110,7 +110,7 @@ export interface OfficeSlide {
   notes: string[]
 }
 
-export type OptionalComponentId = 'libreoffice' | 'imagemagick' | 'ghostscript'
+export type OptionalComponentId = 'libreoffice' | 'imagemagick' | 'ghostscript' | 'ffmpeg'
 
 export interface OptionalComponentStatus {
   id: OptionalComponentId
@@ -118,6 +118,7 @@ export interface OptionalComponentStatus {
   version: string
   sizeBytes: number
   installed: boolean
+  configured: boolean
 }
 
 export interface ComponentDownloadProgress {
@@ -133,14 +134,14 @@ export type OfficePreview =
   | { kind: 'pdf'; content: Uint8Array }
   | {
       kind: 'requires-component'
-      component: Pick<OptionalComponentStatus, 'id' | 'name' | 'sizeBytes'>
+      component: Pick<OptionalComponentStatus, 'id' | 'name' | 'sizeBytes' | 'configured'>
     }
 
 export type PostScriptPreview =
   | { kind: 'pdf'; content: Uint8Array }
   | {
       kind: 'requires-component'
-      component: Pick<OptionalComponentStatus, 'id' | 'name' | 'sizeBytes'>
+      component: Pick<OptionalComponentStatus, 'id' | 'name' | 'sizeBytes' | 'configured'>
     }
 
 export interface MetadataItem {

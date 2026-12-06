@@ -77,7 +77,8 @@ export const translations = {
     'settings.updatePolicyBody':
       'Gizlilik nedeniyle otomatik güncelleme denetimi kapalıdır; isterseniz Hakkında penceresindeki düğmeden elle kontrol edebilirsiniz.',
     'settings.clearRecents': 'Son Açılanları Temizle',
-    'settings.openComponents': 'Bileşenleri Yönet (LibreOffice / ImageMagick)',
+    'settings.openComponents':
+      'Bileşenleri Yönet (LibreOffice / ImageMagick / FFmpeg / Ghostscript)',
     'settings.close': 'Kapat',
     'shortcuts.title': 'Klavye Kısayolları',
     'shortcuts.open': 'Dosya Aç',
@@ -100,7 +101,7 @@ export const translations = {
     'toolbar.settings': 'Settings',
     'toolbar.shortcuts': 'Shortcuts',
     'toolbar.about': 'About',
-    'about.title': 'About OpenAnyFile',
+    'about.title': `About ${APP_METADATA.name}`,
     'about.versionLabel': 'Version',
     'about.licensesTitle': 'Third-Party Tools and License Notices',
     'about.checkUpdates': 'Check for updates',

@@ -1,5 +1,5 @@
 name: Hata Bildirimi (Bug Report)
-description: OpenAnyFile içinde karşılaştığınız bir hatayı bildirin
+description: Opnexa Viewer içinde karşılaştığınız bir hatayı bildirin
 labels: ["bug"]
 body:
   - type: markdown
@@ -16,8 +16,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: OpenAnyFile Sürümü ve İşletim Sistemi
-      placeholder: Örn. OpenAnyFile 1.0.0 — Windows 11 x64
+      label: Opnexa Viewer Sürümü ve İşletim Sistemi
+      placeholder: Örn. Opnexa Viewer 1.0.0 — Windows 11 x64
     validations:
       required: true
   - type: input

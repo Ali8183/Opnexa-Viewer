@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -15,7 +15,7 @@ import { strToU8, zipSync } from 'fflate'
 import { PNG } from 'pngjs'
 import * as XLSX from 'xlsx'
 import { runExecutable } from '../src/main/tools/run'
-import { getImageMagickEnvironment, getImagePageCount } from '../src/main/imageMagick'
+import { getImagePageCount } from '../src/main/imageMagick'
 import { resolveToolPath } from '../src/main/tools/registry'
 import { ComponentManager } from '../src/main/components/manager'
 import { ConversionCache } from '../src/main/convert/cache'
@@ -25,6 +25,8 @@ const root = resolve('.')
 const screenshots = join(root, 'e2e-screenshots')
 const appRequire = createRequire(join(root, 'package.json'))
 const imageMagickRuntime = { projectRoot: root, platform: 'win32', arch: 'x64' } as const
+const hasLocalMagick = existsSync(join(root, 'resources', 'bin', 'imagemagick', 'magick.exe'))
+let localFfmpegBinDir: string | null = null
 let fixtures: Record<string, string>
 let fixtureDirectory: string
 let app: ElectronApplication
@@ -55,14 +57,7 @@ test.beforeAll(async () => {
     }
   }
   paths.png = await writeFixture('sample.png', PNG.sync.write(png))
-  const magickPath = resolveToolPath('magick', imageMagickRuntime)
-  if (!magickPath) throw new Error('ImageMagick Windows x64 fixture is unavailable.')
-  const magickEnvironment = getImageMagickEnvironment(imageMagickRuntime)
-  paths.tga = join(fixtureDirectory, 'sample.tga')
-  await runExecutable(magickPath, ['-size', '128x96', 'xc:purple', paths.tga], {
-    env: magickEnvironment.env,
-    timeoutMs: 30_000
-  })
+  paths.tga = await writeFixture('sample.tga', createMinimalTgaFixture(128, 96))
   // Görüntülenemeyen küçük HEIC başlık örneği (ImageMagick bileşen istemini test etmek için)
   paths.heic = await writeFixture(
     'sample.heic',
@@ -294,7 +289,7 @@ endsolid triangle
   )
   paths.treeJson = await writeFixture(
     'tree-sample.json',
-    JSON.stringify({ app: 'EveryFileTypeOpen', features: ['tree', 'inspect'] })
+    JSON.stringify({ app: 'OpnexaViewer', features: ['tree', 'inspect'] })
   )
   paths.eps = await writeFixture(
     'sample.eps',
@@ -312,85 +307,93 @@ endsolid triangle
     'From alice@example.com Sat Dec 06 10:00:00 2026\nFrom: Alice <alice@example.com>\nSubject: E2E MBOX İleti\nDate: Sat, 6 Dec 2026\n\nMerhaba E2E mbox özeti\n'
   )
   paths.wav = await writeFixture('sample.wav', createWaveFile())
-  const ffmpegPath = appRequire('ffmpeg-static') as string
-  const exifToolPath = appRequire('exiftool-vendored.exe') as string
-  paths.avi = join(fixtureDirectory, 'örnek boşluk &; tırnak.avi')
-  await runExecutable(
-    ffmpegPath,
-    [
-      '-hide_banner',
-      '-loglevel',
-      'error',
-      '-y',
-      '-f',
-      'lavfi',
-      '-i',
-      'testsrc=size=320x240:rate=15',
-      '-t',
-      '1',
-      '-c:v',
-      'mpeg4',
-      '-an',
-      paths.avi
-    ],
-    { timeoutMs: 30_000 }
+  paths.avi = await writeFixture(
+    'örnek boşluk &; tırnak.avi',
+    createMinimalAviFixture(128, 96, 8, 8)
   )
-  const pageOne = join(fixtureDirectory, 'page-one.png')
-  const pageTwo = join(fixtureDirectory, 'page-two.png')
-  await runExecutable(magickPath, ['-size', '128x96', 'xc:red', pageOne], {
-    env: magickEnvironment.env,
-    timeoutMs: 30_000
-  })
-  await runExecutable(magickPath, ['-size', '128x96', 'xc:blue', pageTwo], {
-    env: magickEnvironment.env,
-    timeoutMs: 30_000
-  })
-  paths.tiff = join(fixtureDirectory, 'metadata sample.tiff')
-  await runExecutable(magickPath, [pageOne, pageTwo, paths.tiff], {
-    env: magickEnvironment.env,
-    timeoutMs: 30_000
-  })
-  expect(await getImagePageCount(paths.tiff, imageMagickRuntime)).toBe(2)
-  await runExecutable(
-    exifToolPath,
-    ['-overwrite_original', '-Make=E2E Camera', '-Model=E2E Metadata Test', paths.png],
-    { timeoutMs: 30_000 }
-  )
-  await rm(join(tmpdir(), 'EveryFileTypeOpen', 'test-components'), {
+  paths.tiff = await writeFixture('metadata sample.tiff', createMinimalTwoPageTiffFixture(128, 96))
+  try {
+    const exifToolPath = appRequire(
+      process.platform === 'win32' ? 'exiftool-vendored.exe' : 'exiftool-vendored.pl'
+    ) as string
+    await runExecutable(
+      exifToolPath,
+      ['-overwrite_original', '-Make=E2E Camera', '-Model=E2E Metadata Test', paths.png],
+      { timeoutMs: 30_000 }
+    )
+  } catch {
+    // ExifTool opsiyonel ortam eksikliği durumunda PNG önizlemesini engellemez
+  }
+  await rm(join(tmpdir(), 'OpnexaViewer', 'test-components'), {
     recursive: true,
     force: true
   })
 
-  // Yerel sahte HTTP bileşen sunucusu: gerçek magick.exe + yapılandırmasını .7z olarak sunar
-  const sevenZipPath = resolveToolPath('7z', imageMagickRuntime)
-  if (!sevenZipPath) throw new Error('7za.exe fixture is unavailable.')
-  const magickArchivePath = join(fixtureDirectory, 'imagemagick-component.7z')
-  const magickDir = join(root, 'resources', 'bin', 'imagemagick')
-  const archiveInputs = [
-    'magick.exe',
-    'colors.xml',
-    'configure.xml',
-    'delegates.xml',
-    'english.xml',
-    'locale.xml',
-    'log.xml',
-    'mime.xml',
-    'thresholds.xml',
-    'type.xml',
-    'sRGB.icc'
-  ].map((name) => join(magickDir, name))
-  await runExecutable(sevenZipPath, ['a', '-y', '-mx=1', magickArchivePath, ...archiveInputs], {
-    timeoutMs: 60_000
-  })
-  const magickArchiveBytes = await readFile(magickArchivePath)
-  const magickArchiveSha256 = createHash('sha256').update(magickArchiveBytes).digest('hex')
+  // Yerel sahte HTTP bileşen ve sürüm denetimi sunucusu
+  const sevenZipPath = resolveToolPath('7z', { projectRoot: root })
+  let magickArchiveBytes: Buffer | null = null
+  let magickArchiveSha256 = ''
+  if (hasLocalMagick && sevenZipPath) {
+    const magickArchivePath = join(fixtureDirectory, 'imagemagick-component.7z')
+    const magickDir = join(root, 'resources', 'bin', 'imagemagick')
+    const archiveInputs = [
+      'magick.exe',
+      'colors.xml',
+      'configure.xml',
+      'delegates.xml',
+      'english.xml',
+      'locale.xml',
+      'log.xml',
+      'mime.xml',
+      'thresholds.xml',
+      'type.xml',
+      'sRGB.icc'
+    ].map((name) => join(magickDir, name))
+    await runExecutable(sevenZipPath, ['a', '-y', '-mx=1', magickArchivePath, ...archiveInputs], {
+      timeoutMs: 60_000
+    })
+    magickArchiveBytes = await readFile(magickArchivePath)
+    magickArchiveSha256 = createHash('sha256').update(magickArchiveBytes).digest('hex')
+  }
+
+  localFfmpegBinDir = await findLocalFfmpegBinDir()
+  let ffmpegArchiveBytes: Buffer | null = null
+  let ffmpegArchiveSha256 = ''
+  if (localFfmpegBinDir && sevenZipPath) {
+    const ffmpegArchivePath = join(fixtureDirectory, 'ffmpeg-component.7z')
+    await runExecutable(
+      sevenZipPath,
+      ['a', '-y', '-mx=1', ffmpegArchivePath, join(localFfmpegBinDir, '*')],
+      { timeoutMs: 120_000 }
+    )
+    ffmpegArchiveBytes = await readFile(ffmpegArchivePath)
+    ffmpegArchiveSha256 = createHash('sha256').update(ffmpegArchiveBytes).digest('hex')
+  }
+
   mockComponentServer = createServer((req, res) => {
-    if (req.url === '/imagemagick.7z') {
+    if (req.url === '/imagemagick.7z' && magickArchiveBytes) {
       res.writeHead(200, {
         'content-type': 'application/x-7z-compressed',
         'content-length': magickArchiveBytes.length
       })
       res.end(magickArchiveBytes)
+      return
+    }
+    if (req.url === '/ffmpeg.7z' && ffmpegArchiveBytes) {
+      res.writeHead(200, {
+        'content-type': 'application/x-7z-compressed',
+        'content-length': ffmpegArchiveBytes.length
+      })
+      res.end(ffmpegArchiveBytes)
+      return
+    }
+    if (req.url === '/repos/Ali8183/Opnexa-Viewer/releases/latest') {
+      const json = JSON.stringify({ tag_name: 'v1.0.0', body: 'Initial release' })
+      res.writeHead(200, {
+        'content-type': 'application/json',
+        'content-length': Buffer.byteLength(json)
+      })
+      res.end(json)
       return
     }
     res.writeHead(404)
@@ -407,9 +410,21 @@ endsolid triangle
     ...process.env,
     NODE_ENV: 'test',
     TEST_USER_DATA_DIR: userDataDir,
-    TEST_IMAGEMAGICK_COMPONENT_URL: `http://127.0.0.1:${mockAddress.port}/imagemagick.7z`,
-    TEST_IMAGEMAGICK_COMPONENT_SHA256: magickArchiveSha256,
-    TEST_IMAGEMAGICK_COMPONENT_SIZE: String(magickArchiveBytes.length)
+    TEST_UPDATE_CHECK_API_URL: `http://127.0.0.1:${mockAddress.port}`,
+    ...(magickArchiveBytes
+      ? {
+          TEST_IMAGEMAGICK_COMPONENT_URL: `http://127.0.0.1:${mockAddress.port}/imagemagick.7z`,
+          TEST_IMAGEMAGICK_COMPONENT_SHA256: magickArchiveSha256,
+          TEST_IMAGEMAGICK_COMPONENT_SIZE: String(magickArchiveBytes.length)
+        }
+      : {}),
+    ...(ffmpegArchiveBytes
+      ? {
+          TEST_FFMPEG_COMPONENT_URL: `http://127.0.0.1:${mockAddress.port}/ffmpeg.7z`,
+          TEST_FFMPEG_COMPONENT_SHA256: ffmpegArchiveSha256,
+          TEST_FFMPEG_COMPONENT_SIZE: String(ffmpegArchiveBytes.length)
+        }
+      : {})
   }
   delete launchEnv.ELECTRON_RUN_AS_NODE
   app = await electron.launch({
@@ -471,7 +486,7 @@ test.afterAll(async () => {
     await new Promise<void>((resolveClose) => mockComponentServer!.close(() => resolveClose()))
   }
   if (fixtureDirectory) await rm(fixtureDirectory, { recursive: true, force: true })
-  await rm(join(tmpdir(), 'EveryFileTypeOpen', 'test-components'), {
+  await rm(join(tmpdir(), 'OpnexaViewer', 'test-components'), {
     recursive: true,
     force: true
   })
@@ -613,7 +628,7 @@ test('PDF pages render and page navigation/zoom work', async () => {
   await capture('pdf')
 })
 
-test('audio loads and unsupported AVI playback offers the conversion fallback', async () => {
+test('audio loads and unsupported AVI playback offers FFmpeg optional component prompt', async () => {
   await dropFile(fixtures.wav, 'audio', 'MediaViewer')
   const audio = page.getByTestId('audio-player')
   await expect(audio).toHaveAttribute('src', /^app-file:\/\/.+\/media$/)
@@ -626,9 +641,17 @@ test('audio loads and unsupported AVI playback offers the conversion fallback', 
   const video = page.getByTestId('video-player')
   await expect(video).toHaveAttribute('src', /^app-file:\/\/.+\/media$/)
   await expect(video).toBeVisible()
-  await expect(page.locator('.media-error')).toContainText(
-    'Bu format doğrudan oynatılamıyor, dönüştürme gerekir.'
-  )
+  const mediaPrompt = page.locator('.media-component-prompt')
+  await expect(mediaPrompt).toBeVisible()
+  if (process.platform === 'darwin') {
+    await expect(mediaPrompt).toContainText('yapılandırılmadı')
+  } else {
+    await expect(mediaPrompt).toContainText('FFmpeg bileşeni gerekli')
+    await expect(mediaPrompt.getByRole('button', { name: 'İndir' })).toBeVisible()
+  }
+  await mediaPrompt.getByRole('button', { name: 'Hex olarak aç' }).click()
+  await expect(page.getByText('Görüntüleyici: HexViewer', { exact: true })).toBeVisible()
+  await expect(page.locator('.hex-viewer')).toBeVisible()
   await capture('video')
 
   await dropFile(fixtures.txt, 'hex-toggle', 'TextViewer')
@@ -636,17 +659,27 @@ test('audio loads and unsupported AVI playback offers the conversion fallback', 
   await expect(page.getByText('Görüntüleyici: HexViewer', { exact: true })).toBeVisible()
   await expect(page.locator('.hex-viewer')).toBeVisible()
   await capture('hex-toggle')
+
+  while ((await page.locator('.tab-close-btn').count()) > 0) {
+    await page.locator('.tab-close-btn').first().click()
+  }
 })
 
-test('FFmpeg converts an AVI with shell metacharacters into a playable MP4', async () => {
-  await dropFile(fixtures.avi, 'converted-avi', 'MediaViewer')
-  const video = page.getByTestId('video-player')
-  await expect(page.locator('.media-error')).toContainText(
-    'Bu format doğrudan oynatılamıyor, dönüştürme gerekir.'
+test('FFmpeg installs from mock server and converts an AVI with shell metacharacters into MP4', async () => {
+  test.skip(
+    !localFfmpegBinDir,
+    'Requires local FFmpeg LGPL binaries to serve from mock HTTP server.'
   )
-  await page.getByRole('button', { name: 'Dönüştürerek aç' }).click()
+  await dropFile(fixtures.avi, 'converted-avi', 'MediaViewer')
+  const mediaPrompt = page.locator('.media-component-prompt')
+  await expect(mediaPrompt).toContainText('FFmpeg bileşeni gerekli')
+  await mediaPrompt.getByRole('button', { name: 'İndir' }).click()
+
+  const video = page.getByTestId('video-player')
   await expect
-    .poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState))
+    .poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState), {
+      timeout: 60_000
+    })
     .toBeGreaterThan(0)
   await expect
     .poll(() => video.evaluate((element: HTMLVideoElement) => element.duration))
@@ -655,42 +688,55 @@ test('FFmpeg converts an AVI with shell metacharacters into a playable MP4', asy
   await capture('converted-avi')
 })
 
-test('without ImageMagick, TIFF converts via FFmpeg while TGA and HEIC prompt for component or Hex fallback', async () => {
+test('without ImageMagick, TIFF converts via FFmpeg (or prompts) while HEIC/TGA prompt or fall back to Hex', async () => {
   const initialMagick = await page.evaluate(async () =>
     (await window.api.getToolStatuses()).find((tool) => tool.id === 'magick')
   )
   expect(initialMagick?.installed).toBe(false)
 
-  // TIFF ImageMagick bileşeni kurulu değilken FFmpeg fallback ile ilk sayfayı PNG olarak açabilmeli
   await dropFile(fixtures.tiff, 'tiff-ffmpeg-fallback', 'ImageViewer')
-  await page.getByRole('button', { name: 'PNG’ye dönüştür' }).click()
-  const tiffImage = page.locator('.image-viewport img')
-  await expect
-    .poll(() => tiffImage.evaluate((element: HTMLImageElement) => element.naturalWidth))
-    .toBe(128)
+  if (localFfmpegBinDir) {
+    // FFmpeg bileşeni önceki testte kurulduğu için TIFF ilk sayfası PNG olarak açılabilmeli
+    await page.getByRole('button', { name: 'PNG’ye dönüştür' }).click()
+    const tiffImage = page.locator('.image-viewport img')
+    await expect
+      .poll(() => tiffImage.evaluate((element: HTMLImageElement) => element.naturalWidth))
+      .toBe(128)
+  } else {
+    const tiffPrompt = page.locator('.image-component-prompt')
+    await expect(tiffPrompt).toBeVisible()
+    await tiffPrompt.getByRole('button', { name: 'Hex olarak aç' }).click()
+    await expect(page.locator('.hex-viewer')).toBeVisible()
+  }
 
-  // HEIC açılınca bileşen indirme istemi + Hex fallback sunmalı
+  // HEIC açılınca bileşen indirme istemi (Win64) veya yapılandırılmadı (Linux/Mac) + Hex fallback sunmalı
   await dropFile(fixtures.heic, 'heic-prompt', 'ImageViewer')
   const heicPrompt = page.locator('.image-component-prompt')
-  await expect(heicPrompt).toContainText('Bu dosya için ImageMagick bileşeni gerekli')
-  await expect(heicPrompt.getByRole('button', { name: 'İndir' })).toBeVisible()
+  if (process.platform === 'win32') {
+    await expect(heicPrompt).toContainText('Bu dosya için ImageMagick bileşeni gerekli')
+    await expect(heicPrompt.getByRole('button', { name: 'İndir' })).toBeVisible()
+  } else {
+    await expect(heicPrompt).toContainText('yapılandırılmadı')
+  }
   await heicPrompt.getByRole('button', { name: 'Hex olarak aç' }).click()
   await expect(page.getByText('Görüntüleyici: HexViewer', { exact: true })).toBeVisible()
   await expect(page.locator('.hex-viewer')).toBeVisible()
   await capture('heic-component-hex')
 
-  // TGA için indirme istemi üzerinden yerel sahte sunucudan ImageMagick kurulup dönüşüm tamamlanmalı
-  await dropFile(fixtures.tga, 'tga-prompt', 'ImageViewer')
-  const tgaPrompt = page.locator('.image-component-prompt')
-  await expect(tgaPrompt).toContainText('Bu dosya için ImageMagick bileşeni gerekli')
-  await tgaPrompt.getByRole('button', { name: 'İndir' }).click()
-  const tgaImage = page.locator('.image-viewport img')
-  await expect
-    .poll(() => tgaImage.evaluate((element: HTMLImageElement) => element.naturalWidth), {
-      timeout: 30_000
-    })
-    .toBe(128)
-  await capture('converted-tga')
+  if (hasLocalMagick) {
+    // TGA için indirme istemi üzerinden yerel sahte sunucudan ImageMagick kurulup dönüşüm tamamlanmalı
+    await dropFile(fixtures.tga, 'tga-prompt', 'ImageViewer')
+    const tgaPrompt = page.locator('.image-component-prompt')
+    await expect(tgaPrompt).toContainText('Bu dosya için ImageMagick bileşeni gerekli')
+    await tgaPrompt.getByRole('button', { name: 'İndir' }).click()
+    const tgaImage = page.locator('.image-viewport img')
+    await expect
+      .poll(() => tgaImage.evaluate((element: HTMLImageElement) => element.naturalWidth), {
+        timeout: 30_000
+      })
+      .toBe(128)
+    await capture('converted-tga')
+  }
 
   // Sonraki TIFF ve TGA testlerinin temiz sekmelerle başlaması için bu testte açılan sekmeleri kapat
   while ((await page.locator('.tab-close-btn').count()) > 0) {
@@ -699,6 +745,8 @@ test('without ImageMagick, TIFF converts via FFmpeg while TGA and HEIC prompt fo
 })
 
 test('TIFF pages render and metadata loads in the details panel', async () => {
+  test.skip(!hasLocalMagick, 'Requires local ImageMagick archive.')
+  expect(await getImagePageCount(fixtures.tiff, imageMagickRuntime)).toBe(2)
   await dropFile(fixtures.tiff, 'tiff', 'ImageViewer')
   await expect(page.getByText(/ImageMagick ile PNG’ye dönüştürmeyi/)).toBeVisible()
   const magickStatus = await page.evaluate(async () =>
@@ -735,6 +783,7 @@ test('TIFF pages render and metadata loads in the details panel', async () => {
 })
 
 test('ImageMagick converts a TGA image into a visible PNG preview', async () => {
+  test.skip(!hasLocalMagick, 'Requires local ImageMagick archive.')
   await dropFile(fixtures.tga, 'tga', 'ImageViewer')
   await expect(page.getByText('Format: tga')).toBeVisible()
   await page.getByRole('button', { name: 'PNG’ye dönüştür' }).click()
@@ -864,16 +913,25 @@ test('component screen shows status and unsupported Office file offers Hex fallb
   await page.getByRole('button', { name: 'Bileşenler' }).click()
   const dialog = page.getByRole('dialog', { name: 'Bileşenler' })
   await expect(dialog).toContainText('LibreOffice')
-  await expect(dialog).toContainText('Kurulu değil')
+  await expect(dialog).toContainText('FFmpeg (LGPL)')
+  if (process.platform === 'win32') {
+    await expect(dialog).toContainText('Kurulu değil')
+  }
   await expect(dialog).toContainText('ImageMagick')
-  await expect(dialog).toContainText('Kurulu')
+  if (hasLocalMagick) {
+    await expect(dialog).toContainText('Kurulu')
+  }
   await capture('component-status')
   await dialog.getByRole('button', { name: 'Kapat' }).click()
 
   await dropFile(fixtures.legacyDoc, 'office-component-prompt', 'OfficeViewer')
   const prompt = page.locator('.office-component-prompt')
-  await expect(prompt).toContainText('Bu dosya için LibreOffice bileşeni gerekli')
-  await expect(prompt.getByRole('button', { name: 'İndir' })).toBeVisible()
+  if (process.platform === 'win32') {
+    await expect(prompt).toContainText('Bu dosya için LibreOffice bileşeni gerekli')
+    await expect(prompt.getByRole('button', { name: 'İndir' })).toBeVisible()
+  } else {
+    await expect(prompt).toContainText('yapılandırılmadı')
+  }
   await capture('office-component-prompt')
   await prompt.getByRole('button', { name: 'Hex olarak aç' }).click()
   await expect(page.getByText('Görüntüleyici: HexViewer', { exact: true })).toBeVisible()
@@ -884,8 +942,12 @@ test('component screen shows status and unsupported Office file offers Hex fallb
 test('legacy .ppt offers LibreOffice download prompt and falls back to HexViewer', async () => {
   await dropFile(fixtures.legacyPpt, 'office-ppt-prompt', 'OfficeViewer')
   const prompt = page.locator('.office-component-prompt')
-  await expect(prompt).toContainText('Bu dosya için LibreOffice bileşeni gerekli')
-  await expect(prompt.getByRole('button', { name: 'İndir' })).toBeVisible()
+  if (process.platform === 'win32') {
+    await expect(prompt).toContainText('Bu dosya için LibreOffice bileşeni gerekli')
+    await expect(prompt.getByRole('button', { name: 'İndir' })).toBeVisible()
+  } else {
+    await expect(prompt).toContainText('yapılandırılmadı')
+  }
   await capture('office-ppt-prompt')
   await prompt.getByRole('button', { name: 'Hex olarak aç' }).click()
   await expect(page.getByText('Görüntüleyici: HexViewer', { exact: true })).toBeVisible()
@@ -1229,7 +1291,7 @@ test('JSON and XML files support collapsible tree view toggle inside TextViewer'
   await dropFile(fixtures.treeJson, 'json-tree-toggle', 'TextViewer')
   await expect(page.locator('.file-info-bar')).toContainText('tree-sample.json')
   await page.getByRole('button', { name: 'Ağaç görünümü' }).click()
-  await expect(page.getByTestId('structured-tree')).toContainText('EveryFileTypeOpen')
+  await expect(page.getByTestId('structured-tree')).toContainText('OpnexaViewer')
 
   await dropFile(fixtures.xml, 'xml-tree-toggle', 'TextViewer')
   await expect(page.locator('.file-info-bar')).toContainText('sample.xml')
@@ -1241,9 +1303,7 @@ test('JSON and XML files support collapsible tree view toggle inside TextViewer'
 
 test('EPS file prompts for Ghostscript component and falls back to HexViewer', async () => {
   await dropFile(fixtures.eps, 'eps-ghostscript-prompt', 'PostScriptViewer')
-  await expect(page.locator('.postscript-component-prompt')).toContainText(
-    'Bu dosya için Ghostscript'
-  )
+  await expect(page.locator('.postscript-component-prompt')).toContainText('Ghostscript')
   await page.getByRole('button', { name: 'Hex olarak aç', exact: true }).click()
   await expect(page.locator('.file-info-bar')).toContainText('Görüntüleyici: HexViewer')
   await expect(page.locator('.hex-viewer')).toBeVisible()
@@ -1261,7 +1321,7 @@ test('Netpbm (.ppm), MBOX (.mbox) and 1.0 About/Licenses dialog render cleanly',
   await page.getByRole('button', { name: 'Hakkında', exact: true }).click()
   const aboutDialog = page.getByRole('dialog', { name: 'Uygulama Hakkında' })
   await expect(aboutDialog).toBeVisible()
-  await expect(aboutDialog).toContainText('OpenAnyFile')
+  await expect(aboutDialog).toContainText('Opnexa Viewer')
   await expect(aboutDialog).toContainText('1.0.0')
   await expect(aboutDialog.getByTestId('about-licenses-text')).toContainText('FFmpeg')
   await expect(aboutDialog.getByTestId('about-licenses-text')).toContainText('Ghostscript')
@@ -1335,7 +1395,7 @@ test('real LibreOffice converts Turkish DOCX and DOC into PDF rendered in PdfVie
 
   // Kalıcı bileşen klasörü: test sonrası asla silinmez, varsa Range resume / kurulu soffice.exe yeniden kullanılır
   const persistentComponentsDir =
-    process.env.TEST_COMPONENTS_DIR || join(tmpdir(), 'OpenAnyFile-Components')
+    process.env.TEST_COMPONENTS_DIR || join(tmpdir(), 'OpnexaViewer-Components')
   const loManager = new ComponentManager(persistentComponentsDir, { platform: 'win32' })
   await loManager.install('libreoffice')
   const sofficePath = await loManager.getSofficePath()
@@ -1343,7 +1403,7 @@ test('real LibreOffice converts Turkish DOCX and DOC into PDF rendered in PdfVie
     throw new Error(`LibreOffice kuruldu ancak soffice.exe bulunamadı: ${persistentComponentsDir}`)
   }
 
-  const workDir = await mkdtemp(join(tmpdir(), 'openanyfile-real-lo-'))
+  const workDir = await mkdtemp(join(tmpdir(), 'opnexa-real-lo-'))
   const loUserDataDir = join(workDir, 'user-data')
   await mkdir(loUserDataDir, { recursive: true })
   const loCache = new ConversionCache(join(workDir, 'cache'))
@@ -1458,6 +1518,109 @@ test('real LibreOffice converts Turkish DOCX and DOC into PDF rendered in PdfVie
   }
 })
 
+test('real FFmpeg LGPL downloads from official BtbN release and converts AVI and FLV', async () => {
+  test.skip(
+    process.env.RUN_REAL_FFMPEG_E2E !== '1',
+    'Set RUN_REAL_FFMPEG_E2E=1 to verify real LGPL FFmpeg download and AVI/FLV conversion.'
+  )
+  test.setTimeout(15 * 60 * 1000)
+
+  const persistentComponentsDir =
+    process.env.TEST_COMPONENTS_DIR || join(tmpdir(), 'OpnexaViewer-Components')
+  const sevenZipPath = resolveToolPath('7z', { projectRoot: root })
+  const ffmpegManager = new ComponentManager(persistentComponentsDir, {
+    platform: process.platform,
+    arch: process.arch,
+    sevenZipPath
+  })
+  const installed = await ffmpegManager.install('ffmpeg')
+  expect(installed.installed).toBe(true)
+
+  const ffmpegPath = await ffmpegManager.getFfmpegPath()
+  const ffprobePath = await ffmpegManager.getFfprobePath()
+  if (!ffmpegPath || !ffprobePath) {
+    throw new Error(
+      `FFmpeg kuruldu ancak çalıştırılabilir dosyalar bulunamadı: ${persistentComponentsDir}`
+    )
+  }
+
+  const versionOut = await runExecutable(ffmpegPath, ['-version'], { timeoutMs: 15_000 })
+  expect(versionOut.stdout).not.toContain('--enable-gpl')
+
+  const workDir = await mkdtemp(join(tmpdir(), 'opnexa-real-ffmpeg-'))
+  const ffUserDataDir = join(workDir, 'user-data')
+  await mkdir(ffUserDataDir, { recursive: true })
+  const aviPath = join(workDir, 'real-sample.avi')
+  const flvPath = join(workDir, 'real-sample.flv')
+  await writeFile(aviPath, createMinimalAviFixture(128, 96, 8, 8))
+  await runExecutable(
+    ffmpegPath,
+    [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-y',
+      '-i',
+      aviPath,
+      '-c:v',
+      'flv1',
+      '-f',
+      'flv',
+      flvPath
+    ],
+    { timeoutMs: 30_000 }
+  )
+
+  let ffApp: ElectronApplication | null = null
+  try {
+    const ffEnv: Record<string, string | undefined> = {
+      ...process.env,
+      NODE_ENV: 'test',
+      TEST_COMPONENTS_DIR: persistentComponentsDir,
+      TEST_USER_DATA_DIR: ffUserDataDir,
+      SKIP_SINGLE_INSTANCE_LOCK: '1'
+    }
+    delete ffEnv.ELECTRON_RUN_AS_NODE
+    ffApp = await electron.launch({
+      args: [
+        '--use-gl=swiftshader',
+        '--enable-unsafe-swiftshader',
+        '--ignore-gpu-blocklist',
+        join(root, 'out', 'main', 'index.js')
+      ],
+      env: ffEnv
+    })
+    const ffPage = await ffApp.firstWindow()
+    await ffPage.waitForSelector('.toolbar')
+
+    for (const [tag, targetPath] of [
+      ['real-ffmpeg-avi', aviPath],
+      ['real-ffmpeg-flv', flvPath]
+    ] as const) {
+      await dropFileOn(ffPage, targetPath, tag, 'MediaViewer')
+      await expect(ffPage.locator('.media-info')).toBeVisible({ timeout: 20_000 })
+      const video = ffPage.getByTestId('video-player')
+      await expect(ffPage.locator('.media-error')).toContainText(
+        'Bu format doğrudan oynatılamıyor, dönüştürme gerekir.'
+      )
+      await ffPage.getByRole('button', { name: 'Dönüştürerek aç' }).click()
+      await expect
+        .poll(() => video.evaluate((element: HTMLVideoElement) => element.readyState), {
+          timeout: 60_000
+        })
+        .toBeGreaterThan(0)
+      await expect
+        .poll(() => video.evaluate((element: HTMLVideoElement) => element.duration))
+        .toBeGreaterThan(0)
+      await expect(video).toHaveAttribute('src', /^app-file:\/\/.+\/media$/)
+      await ffPage.screenshot({ path: join(screenshots, `${tag}.png`) })
+    }
+  } finally {
+    if (ffApp) await ffApp.close()
+    await rm(workDir, { recursive: true, force: true })
+  }
+})
+
 test('renders CHM, DjVu, Blend, STEP 3D, PST and falls back on corrupt formats', async () => {
   // 1) CHM sandboxed HTML viewer
   const chmPath = await writeFixture('sample.chm', createMinimalChmFixture())
@@ -1525,16 +1688,14 @@ test('renders CHM, DjVu, Blend, STEP 3D, PST and falls back on corrupt formats',
   await awaitNoConsoleErrors()
 })
 
-test('About dialog check-updates button reports unconfigured repo cleanly and Settings explains policy', async () => {
+test('About dialog check-updates button queries mock release server cleanly and Settings explains policy', async () => {
   await page.getByRole('button', { name: 'Ayarlar', exact: true }).click()
   await expect(page.getByTestId('settings-update-policy')).toContainText('Güncelleme denetimi')
   await page.getByRole('button', { name: 'Kapat', exact: true }).click()
 
   await page.getByRole('button', { name: 'Hakkında', exact: true }).click()
   await page.getByTestId('check-updates-button').click()
-  await expect(page.getByTestId('update-check-status')).toContainText(
-    'Depo adresi yapılandırılmadı.'
-  )
+  await expect(page.getByTestId('update-check-status')).toContainText('Uygulama güncel (1.0.0).')
   await page.getByRole('button', { name: 'Kapat', exact: true }).click()
   await awaitNoConsoleErrors()
 })
@@ -1866,4 +2027,206 @@ function createIso9660Fixture(label: string): Buffer {
 
 async function awaitNoConsoleErrors(): Promise<void> {
   expect(consoleErrors).toEqual([])
+}
+
+async function findLocalFfmpegBinDir(): Promise<string | null> {
+  const candidates = [
+    join(tmpdir(), 'ffmpeg-lgpl-verify', 'ext-win-shared'),
+    join(tmpdir(), 'OpnexaViewer-Components', 'ffmpeg', '8.1.4')
+  ]
+  const targetExe = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'
+  const search = async (dir: string, depth: number): Promise<string | null> => {
+    if (depth < 0 || !existsSync(dir)) return null
+    const entries = await readdir(dir, { withFileTypes: true })
+    if (entries.some((e) => e.isFile() && e.name.toLowerCase() === targetExe)) {
+      return dir
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        const found = await search(join(dir, entry.name), depth - 1)
+        if (found) return found
+      }
+    }
+    return null
+  }
+  for (const base of candidates) {
+    const found = await search(base, 4)
+    if (found) return found
+  }
+  return null
+}
+
+function createMinimalTgaFixture(width = 128, height = 96): Buffer {
+  const header = Buffer.alloc(18, 0)
+  header[2] = 2
+  header.writeUInt16LE(width, 12)
+  header.writeUInt16LE(height, 14)
+  header[16] = 24
+  const pixels = Buffer.alloc(width * height * 3)
+  for (let i = 0; i < pixels.length; i += 3) {
+    pixels[i] = 128
+    pixels[i + 1] = 0
+    pixels[i + 2] = 128
+  }
+  return Buffer.concat([header, pixels])
+}
+
+function createMinimalTwoPageTiffFixture(width = 128, height = 96): Buffer {
+  const stride = width * height * 3
+  const headerSize = 8
+  const ifdSize = 2 + 9 * 12 + 4
+  const bpsOffset1 = headerSize + ifdSize
+  const pxOffset1 = bpsOffset1 + 6
+  const ifdOffset2 = pxOffset1 + stride
+  const bpsOffset2 = ifdOffset2 + ifdSize
+  const pxOffset2 = bpsOffset2 + 6
+  const buf = Buffer.alloc(pxOffset2 + stride, 0)
+  buf.write('II', 0, 'ascii')
+  buf.writeUInt16LE(42, 2)
+  buf.writeUInt32LE(headerSize, 4)
+
+  const writeIfd = (
+    offset: number,
+    bpsOffset: number,
+    pxOffset: number,
+    nextIfd: number,
+    rgb: [number, number, number]
+  ): void => {
+    buf.writeUInt16LE(9, offset)
+    const entries: Array<[number, number, number, number]> = [
+      [256, 4, 1, width],
+      [257, 4, 1, height],
+      [258, 3, 3, bpsOffset],
+      [259, 3, 1, 1],
+      [262, 3, 1, 2],
+      [273, 4, 1, pxOffset],
+      [277, 3, 1, 3],
+      [278, 4, 1, height],
+      [279, 4, 1, stride]
+    ]
+    entries.forEach(([tag, type, count, value], index) => {
+      const entryOffset = offset + 2 + index * 12
+      buf.writeUInt16LE(tag, entryOffset)
+      buf.writeUInt16LE(type, entryOffset + 2)
+      buf.writeUInt32LE(count, entryOffset + 4)
+      buf.writeUInt32LE(value, entryOffset + 8)
+    })
+    buf.writeUInt32LE(nextIfd, offset + 2 + 9 * 12)
+    buf.writeUInt16LE(8, bpsOffset)
+    buf.writeUInt16LE(8, bpsOffset + 2)
+    buf.writeUInt16LE(8, bpsOffset + 4)
+    for (let i = 0; i < stride; i += 3) {
+      buf[pxOffset + i] = rgb[0]
+      buf[pxOffset + i + 1] = rgb[1]
+      buf[pxOffset + i + 2] = rgb[2]
+    }
+  }
+
+  writeIfd(headerSize, bpsOffset1, pxOffset1, ifdOffset2, [255, 0, 0])
+  writeIfd(ifdOffset2, bpsOffset2, pxOffset2, 0, [0, 0, 255])
+  return buf
+}
+
+function createMinimalAviFixture(width = 128, height = 96, frames = 8, fps = 8): Buffer {
+  const frameBytes = width * height * 3
+  const moviListSize = 4 + frames * (8 + frameBytes)
+  const strfSize = 40
+  const strhSize = 56
+  const strlSize = 4 + (8 + strhSize) + (8 + strfSize)
+  const avihSize = 56
+  const hdrlSize = 4 + (8 + avihSize) + (8 + strlSize)
+  const idx1Size = frames * 16
+  const riffSize = 4 + (8 + hdrlSize) + (8 + moviListSize) + (8 + idx1Size)
+  const buf = Buffer.alloc(8 + riffSize, 0)
+  let pos = 0
+  const writeFourCC = (text: string): void => {
+    buf.write(text, pos, 'ascii')
+    pos += 4
+  }
+  const writeU32 = (value: number): void => {
+    buf.writeUInt32LE(value >>> 0, pos)
+    pos += 4
+  }
+  const writeU16 = (value: number): void => {
+    buf.writeUInt16LE(value & 0xffff, pos)
+    pos += 2
+  }
+
+  writeFourCC('RIFF')
+  writeU32(riffSize)
+  writeFourCC('AVI ')
+  writeFourCC('LIST')
+  writeU32(hdrlSize)
+  writeFourCC('hdrl')
+  writeFourCC('avih')
+  writeU32(avihSize)
+  writeU32(Math.floor(1_000_000 / fps))
+  writeU32(frameBytes * fps)
+  writeU32(0)
+  writeU32(0x10)
+  writeU32(frames)
+  writeU32(0)
+  writeU32(1)
+  writeU32(frameBytes)
+  writeU32(width)
+  writeU32(height)
+  pos += 16
+
+  writeFourCC('LIST')
+  writeU32(strlSize)
+  writeFourCC('strl')
+  writeFourCC('strh')
+  writeU32(strhSize)
+  writeFourCC('vids')
+  writeFourCC('DIB ')
+  writeU32(0)
+  writeU32(0)
+  writeU32(0)
+  writeU32(1)
+  writeU32(fps)
+  writeU32(0)
+  writeU32(frames)
+  writeU32(frameBytes)
+  writeU32(0xffffffff)
+  writeU32(0)
+  writeU16(0)
+  writeU16(0)
+  writeU16(width)
+  writeU16(height)
+
+  writeFourCC('strf')
+  writeU32(strfSize)
+  writeU32(40)
+  writeU32(width)
+  writeU32(height)
+  writeU16(1)
+  writeU16(24)
+  writeU32(0)
+  writeU32(frameBytes)
+  writeU32(0)
+  writeU32(0)
+  writeU32(0)
+  writeU32(0)
+
+  writeFourCC('LIST')
+  writeU32(moviListSize)
+  writeFourCC('movi')
+  const offsets: number[] = []
+  for (let frame = 0; frame < frames; frame += 1) {
+    offsets.push(4 + frame * (8 + frameBytes))
+    writeFourCC('00db')
+    writeU32(frameBytes)
+    buf.fill((frame * 32) % 256, pos, pos + frameBytes)
+    pos += frameBytes
+  }
+
+  writeFourCC('idx1')
+  writeU32(idx1Size)
+  for (let frame = 0; frame < frames; frame += 1) {
+    writeFourCC('00db')
+    writeU32(0x10)
+    writeU32(offsets[frame])
+    writeU32(frameBytes)
+  }
+  return buf
 }

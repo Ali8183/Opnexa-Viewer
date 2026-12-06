@@ -15,15 +15,31 @@ describe('shell.openPath executable blocklist', () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  it.each(['exe', 'bat', 'ps1', 'msi', 'scr', 'lnk', 'cmd', 'vbs', 'dll', 'sh', 'jar'])(
-    'blocks .%s extension from default open',
-    async (ext) => {
-      const target = join(root, `sample.${ext}`)
-      await writeFile(target, 'dummy')
-      expect(isExecutableBlockedForDefaultOpen(target)).toBe(true)
-      await expect(assertSafeForDefaultOpen(target)).rejects.toThrow(/çalıştırılabilir/i)
-    }
-  )
+  it.each([
+    'exe',
+    'bat',
+    'ps1',
+    'msi',
+    'scr',
+    'lnk',
+    'cmd',
+    'vbs',
+    'dll',
+    'app',
+    'command',
+    'pkg',
+    'dmg',
+    'sh',
+    'desktop',
+    'AppImage',
+    'run',
+    'jar'
+  ])('blocks .%s extension from default open', async (ext) => {
+    const target = join(root, `sample.${ext}`)
+    await writeFile(target, 'dummy')
+    expect(isExecutableBlockedForDefaultOpen(target)).toBe(true)
+    await expect(assertSafeForDefaultOpen(target)).rejects.toThrow(/çalıştırılabilir/i)
+  })
 
   it('blocks files disguised with non-executable extensions when PE/ELF magic bytes are present', async () => {
     const disguisedPe = join(root, 'fake.txt')

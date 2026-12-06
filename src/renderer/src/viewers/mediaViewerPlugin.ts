@@ -48,7 +48,7 @@ export const MediaViewer: Viewer = {
     return mediaExtensions.has(file.extension.toLowerCase()) ? 60 : 0
   },
   maxBytes: () => 0,
-  render(file) {
-    return createElement(MediaViewerView, { file })
+  render(file, _content, context) {
+    return createElement(MediaViewerView, { file, context })
   }
 }

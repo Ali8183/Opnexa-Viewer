@@ -7,11 +7,11 @@ import { dirname, join } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { runExecutable } from '../tools/run'
-import { componentRegistry } from './registry'
-import type { ComponentDefinition, ComponentId } from './registry'
+import { componentRegistry, getComponentArtifact } from './registry'
+import type { ComponentArtifactDefinition, ComponentDefinition, ComponentId } from './registry'
 
 const MAX_REDIRECTS = 5
-const MAX_DOWNLOAD_ATTEMPTS = 3
+const MAX_DOWNLOAD_ATTEMPTS = 5
 const INSTALL_TIMEOUT_MS = 15 * 60 * 1000
 const HASH_PATTERN = /^[a-f0-9]{64}$/
 const ID_PATTERN = /^[a-z0-9-]{1,40}$/
@@ -37,11 +37,13 @@ export interface ComponentStatus {
   version: string
   sizeBytes: number
   installed: boolean
+  configured: boolean
 }
 
 export interface ComponentManagerOptions {
   registry?: Readonly<Partial<Record<ComponentId, ComponentDefinition>>>
   platform?: NodeJS.Platform
+  arch?: string
   allowHttpLoopbackForTests?: boolean
   sevenZipPath?: string | null
   runInstaller?: (
@@ -55,6 +57,7 @@ export interface ComponentManagerOptions {
 export class ComponentManager {
   private readonly registry: Readonly<Partial<Record<ComponentId, ComponentDefinition>>>
   private readonly platform: NodeJS.Platform
+  private readonly arch: string
   private readonly allowHttpLoopbackForTests: boolean
   private readonly sevenZipPath: string | null
   private readonly customRunInstaller?: ComponentManagerOptions['runInstaller']
@@ -65,6 +68,7 @@ export class ComponentManager {
   ) {
     this.registry = options.registry ?? componentRegistry
     this.platform = options.platform ?? process.platform
+    this.arch = options.arch ?? process.arch
     this.allowHttpLoopbackForTests = options.allowHttpLoopbackForTests ?? false
     this.sevenZipPath = options.sevenZipPath ?? null
     this.customRunInstaller = options.runInstaller
@@ -77,24 +81,41 @@ export class ComponentManager {
 
   async getStatus(id: ComponentId): Promise<ComponentStatus> {
     const definition = this.getDefinition(id)
+    const artifact = this.getArtifact(definition)
+    if (!artifact) {
+      return {
+        id,
+        name: definition.name,
+        version: 'yapılandırılmadı',
+        sizeBytes: 0,
+        installed: false,
+        configured: false
+      }
+    }
     const installed =
       (await this.findExecutablePath(
-        this.getInstallDirectory(definition),
-        definition.executableName
+        this.getInstallDirectory(definition, artifact),
+        artifact.executableName
       )) !== null
     return {
       id,
       name: definition.name,
-      version: definition.version,
-      sizeBytes: definition.sizeBytes,
-      installed
+      version: artifact.version,
+      sizeBytes: artifact.sizeBytes,
+      installed,
+      configured: true
     }
   }
 
   async getExecutablePath(id: ComponentId): Promise<string | null> {
     const definition = this.registry[id]
     if (!definition) return null
-    return this.findExecutablePath(this.getInstallDirectory(definition), definition.executableName)
+    const artifact = this.getArtifact(definition)
+    if (!artifact) return null
+    return this.findExecutablePath(
+      this.getInstallDirectory(definition, artifact),
+      artifact.executableName
+    )
   }
 
   async getSofficePath(): Promise<string | null> {
@@ -109,39 +130,56 @@ export class ComponentManager {
     return this.getExecutablePath('ghostscript')
   }
 
+  async getFfmpegPath(): Promise<string | null> {
+    return this.getExecutablePath('ffmpeg')
+  }
+
+  async getFfprobePath(): Promise<string | null> {
+    const definition = this.registry.ffmpeg
+    if (!definition) return null
+    const artifact = this.getArtifact(definition)
+    if (!artifact?.probeExecutableName) return null
+    return this.findExecutablePath(
+      this.getInstallDirectory(definition, artifact),
+      artifact.probeExecutableName
+    )
+  }
+
   async install(
     id: ComponentId,
     signal?: AbortSignal,
     onProgress: (progress: ComponentProgress) => void = () => undefined
   ): Promise<ComponentStatus> {
     const definition = this.getDefinition(id)
-    this.validateDefinition(definition)
-    if (this.platform !== 'win32' || process.arch !== 'x64') {
-      throw new Error(`${definition.name} bileşeni yalnızca Windows x64 için yapılandırıldı.`)
+    const artifact = this.getArtifact(definition)
+    if (!artifact) {
+      throw new Error(
+        `${definition.name} bileşeni bu platform (${this.platform}-${this.arch}) için yapılandırılmadı.`
+      )
     }
+    this.validateArtifact(artifact)
     if (signal?.aborted) throw abortError(signal)
     if ((await this.getStatus(id)).installed) return this.getStatus(id)
 
     await mkdir(this.componentsDirectory, { recursive: true })
     const stagingDirectory = join(this.componentsDirectory, `.staging-${randomUUID()}`)
-    const archiveFilename = definition.archiveType === '7z' ? 'component.7z' : 'component.msi'
+    const archiveFilename =
+      artifact.archiveType === 'msi' ? 'component.msi' : `component.${artifact.archiveType}`
     const archivePath = join(stagingDirectory, archiveFilename)
     const payloadDirectory = join(stagingDirectory, 'payload')
 
     try {
       await mkdir(payloadDirectory, { recursive: true })
-      await this.download(definition, archivePath, signal, onProgress)
+      await this.download(definition, artifact, archivePath, signal, onProgress)
       if (signal?.aborted) throw abortError(signal)
       onProgress({ componentId: id, percent: 90 })
-      await this.extractArchive(archivePath, payloadDirectory, definition, signal)
+      await this.extractArchive(archivePath, payloadDirectory, definition, artifact, signal)
       if (signal?.aborted) throw abortError(signal)
-      if (!(await this.findExecutablePath(payloadDirectory, definition.executableName))) {
-        throw new Error(
-          `${definition.name} çıkarıldı ancak ${definition.executableName} bulunamadı.`
-        )
+      if (!(await this.findExecutablePath(payloadDirectory, artifact.executableName))) {
+        throw new Error(`${definition.name} çıkarıldı ancak ${artifact.executableName} bulunamadı.`)
       }
 
-      const installDirectory = this.getInstallDirectory(definition)
+      const installDirectory = this.getInstallDirectory(definition, artifact)
       await mkdir(dirname(installDirectory), { recursive: true })
       await rm(installDirectory, { recursive: true, force: true })
       await rename(payloadDirectory, installDirectory)
@@ -154,21 +192,28 @@ export class ComponentManager {
 
   async remove(id: ComponentId): Promise<void> {
     const definition = this.getDefinition(id)
-    await rm(this.getInstallDirectory(definition), { recursive: true, force: true })
+    const artifact = this.getArtifact(definition)
+    if (!artifact) return
+    await rm(this.getInstallDirectory(definition, artifact), { recursive: true, force: true })
   }
 
   private async extractArchive(
     archivePath: string,
     targetDirectory: string,
     definition: ComponentDefinition,
+    artifact: ComponentArtifactDefinition,
     signal?: AbortSignal
   ): Promise<void> {
     if (this.customRunInstaller) {
       await this.customRunInstaller(archivePath, targetDirectory, signal, definition)
       return
     }
-    if (definition.archiveType === '7z') {
+    if (artifact.archiveType === '7z' || artifact.archiveType === 'zip') {
       await extractWithSevenZip(archivePath, targetDirectory, this.sevenZipPath, signal)
+      return
+    }
+    if (artifact.archiveType === 'tar.xz') {
+      await extractTarXz(archivePath, targetDirectory, this.sevenZipPath, signal)
       return
     }
     await installWithMsiExec(archivePath, targetDirectory, signal)
@@ -183,28 +228,35 @@ export class ComponentManager {
     return definition
   }
 
-  private getInstallDirectory(definition: ComponentDefinition): string {
+  private getArtifact(definition: ComponentDefinition): ComponentArtifactDefinition | null {
+    return getComponentArtifact(definition, this.platform, this.arch)
+  }
+
+  private getInstallDirectory(
+    definition: ComponentDefinition,
+    artifact: ComponentArtifactDefinition
+  ): string {
     if (
       !ID_PATTERN.test(definition.installationFolderName) ||
-      !/^[a-zA-Z0-9._-]{1,32}$/.test(definition.version)
+      !/^[a-zA-Z0-9._-]{1,32}$/.test(artifact.version)
     ) {
       throw new TypeError('Bileşen kurulum klasörü veya sürümü geçersiz.')
     }
-    return join(this.componentsDirectory, definition.installationFolderName, definition.version)
+    return join(this.componentsDirectory, definition.installationFolderName, artifact.version)
   }
 
-  private validateDefinition(definition: ComponentDefinition): void {
+  private validateArtifact(artifact: ComponentArtifactDefinition): void {
     if (
-      !HASH_PATTERN.test(definition.sha256) ||
-      !Number.isSafeInteger(definition.sizeBytes) ||
-      definition.sizeBytes < 1
+      !HASH_PATTERN.test(artifact.sha256) ||
+      !Number.isSafeInteger(artifact.sizeBytes) ||
+      artifact.sizeBytes < 1
     ) {
       throw new TypeError('Bileşen doğrulama bilgileri geçersiz.')
     }
-    this.validateUrl(new URL(definition.url), definition)
+    this.validateUrl(new URL(artifact.url), artifact)
   }
 
-  private validateUrl(url: URL, definition: ComponentDefinition): void {
+  private validateUrl(url: URL, artifact: ComponentArtifactDefinition): void {
     const isHttps = url.protocol === 'https:'
     const isTestLoopback =
       this.allowHttpLoopbackForTests &&
@@ -215,7 +267,7 @@ export class ComponentManager {
       url.password ||
       url.hash ||
       (!isHttps && !isTestLoopback) ||
-      (isHttps && !definition.allowedHosts.includes(url.hostname.toLowerCase()))
+      (isHttps && !artifact.allowedHosts.includes(url.hostname.toLowerCase()))
     ) {
       throw new Error('Bileşen indirme adresi HTTPS/izin verilen alan adı koşulunu sağlamıyor.')
     }
@@ -223,19 +275,20 @@ export class ComponentManager {
 
   private async download(
     definition: ComponentDefinition,
+    artifact: ComponentArtifactDefinition,
     targetPath: string,
     signal: AbortSignal | undefined,
     onProgress: (progress: ComponentProgress) => void
   ): Promise<void> {
     const downloadsDir = join(this.componentsDirectory, '.downloads')
-    const partPath = join(downloadsDir, `${definition.id}-${definition.version}.part`)
+    const partPath = join(downloadsDir, `${definition.id}-${artifact.version}.part`)
     await mkdir(downloadsDir, { recursive: true })
     let lastError: unknown
     try {
       for (let attempt = 1; attempt <= MAX_DOWNLOAD_ATTEMPTS; attempt += 1) {
         if (signal?.aborted) throw abortError(signal)
         try {
-          await this.downloadOnce(definition, partPath, targetPath, signal, onProgress)
+          await this.downloadOnce(definition.id, artifact, partPath, targetPath, signal, onProgress)
           return
         } catch (error) {
           lastError = error
@@ -259,94 +312,120 @@ export class ComponentManager {
   }
 
   private async downloadOnce(
-    definition: ComponentDefinition,
+    componentId: ComponentId,
+    artifact: ComponentArtifactDefinition,
     partPath: string,
     targetPath: string,
     signal: AbortSignal | undefined,
     onProgress: (progress: ComponentProgress) => void
   ): Promise<void> {
     let existingBytes = await getExistingFileSize(partPath)
-    if (existingBytes > definition.sizeBytes) {
+    if (existingBytes > artifact.sizeBytes) {
       await rm(partPath, { force: true })
       existingBytes = 0
     }
 
-    if (existingBytes < definition.sizeBytes) {
+    if (existingBytes < artifact.sizeBytes) {
       const requestHeaders: OutgoingHttpHeaders =
         existingBytes > 0 ? { Range: `bytes=${existingBytes}-` } : {}
-      let response = await this.request(
-        new URL(definition.url),
-        definition,
-        signal,
-        0,
-        requestHeaders
-      )
+      const stallController = new AbortController()
+      const forwardAbort = (): void => stallController.abort(signal?.reason)
+      signal?.addEventListener('abort', forwardAbort, { once: true })
 
-      if (response.statusCode === 416 && existingBytes > 0) {
-        response.resume()
-        await rm(partPath, { force: true })
-        existingBytes = 0
-        response = await this.request(new URL(definition.url), definition, signal, 0)
+      let stallTimer: ReturnType<typeof setTimeout> | null = null
+      const resetStallTimer = (): void => {
+        if (stallTimer) clearTimeout(stallTimer)
+        stallTimer = setTimeout(() => {
+          stallController.abort(
+            Object.assign(new Error('Bileşen indirme yanıtı zaman aşımına uğradı.'), {
+              code: 'ETIMEDOUT'
+            })
+          )
+        }, 30_000)
       }
 
-      if (response.statusCode !== 200 && response.statusCode !== 206) {
-        response.resume()
-        throw new Error(`Bileşen indirme isteği HTTP ${response.statusCode ?? 'hatası'} döndürdü.`)
-      }
+      try {
+        let response = await this.request(
+          new URL(artifact.url),
+          artifact,
+          stallController.signal,
+          0,
+          requestHeaders
+        )
 
-      const isPartial = existingBytes > 0 && response.statusCode === 206
-      if (isPartial) {
-        const contentRange = response.headers['content-range']
-        const rangeMatch =
-          typeof contentRange === 'string'
-            ? /^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i.exec(contentRange)
-            : null
-        if (!rangeMatch || Number(rangeMatch[1]) !== existingBytes) {
+        if (response.statusCode === 416 && existingBytes > 0) {
+          response.resume()
+          await rm(partPath, { force: true })
+          existingBytes = 0
+          response = await this.request(new URL(artifact.url), artifact, stallController.signal, 0)
+        }
+
+        if (response.statusCode !== 200 && response.statusCode !== 206) {
+          response.resume()
+          throw new Error(
+            `Bileşen indirme isteği HTTP ${response.statusCode ?? 'hatası'} döndürdü.`
+          )
+        }
+
+        const isPartial = existingBytes > 0 && response.statusCode === 206
+        if (isPartial) {
+          const contentRange = response.headers['content-range']
+          const rangeMatch =
+            typeof contentRange === 'string'
+              ? /^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i.exec(contentRange)
+              : null
+          if (!rangeMatch || Number(rangeMatch[1]) !== existingBytes) {
+            response.destroy()
+            await rm(partPath, { force: true })
+            throw new Error('Bileşen devam ettirme yanıtında geçersiz Content-Range başlığı var.')
+          }
+        } else {
+          existingBytes = 0
+        }
+
+        const declaredLength = Number(response.headers['content-length'])
+        if (
+          Number.isFinite(declaredLength) &&
+          existingBytes + declaredLength > artifact.sizeBytes
+        ) {
           response.destroy()
           await rm(partPath, { force: true })
-          throw new Error('Bileşen devam ettirme yanıtında geçersiz Content-Range başlığı var.')
+          throw new RangeError('Bileşen indirme boyutu izin verilen sınırı aşıyor.')
         }
-      } else {
-        existingBytes = 0
-      }
 
-      const declaredLength = Number(response.headers['content-length'])
-      if (
-        Number.isFinite(declaredLength) &&
-        existingBytes + declaredLength > definition.sizeBytes
-      ) {
-        response.destroy()
-        await rm(partPath, { force: true })
-        throw new RangeError('Bileşen indirme boyutu izin verilen sınırı aşıyor.')
-      }
-
-      let receivedBytes = existingBytes
-      const progress = new Transform({
-        transform: (chunk: Buffer, _encoding, callback) => {
-          receivedBytes += chunk.length
-          if (receivedBytes > definition.sizeBytes) {
-            callback(new RangeError('Bileşen indirme boyutu izin verilen sınırı aşıyor.'))
-            return
+        let receivedBytes = existingBytes
+        resetStallTimer()
+        const progress = new Transform({
+          transform: (chunk: Buffer, _encoding, callback) => {
+            resetStallTimer()
+            receivedBytes += chunk.length
+            if (receivedBytes > artifact.sizeBytes) {
+              callback(new RangeError('Bileşen indirme boyutu izin verilen sınırı aşıyor.'))
+              return
+            }
+            const percent = Math.min(89, Math.floor((receivedBytes / artifact.sizeBytes) * 89))
+            onProgress({ componentId, percent })
+            callback(null, chunk)
           }
-          const percent = Math.min(89, Math.floor((receivedBytes / definition.sizeBytes) * 89))
-          onProgress({ componentId: definition.id, percent })
-          callback(null, chunk)
-        }
-      })
+        })
 
-      await pipeline(
-        response,
-        progress,
-        createWriteStream(partPath, { flags: isPartial ? 'a' : 'w' }),
-        { signal }
-      )
-      if (receivedBytes !== definition.sizeBytes) {
-        throw new Error('Bileşen indirme tamamlanmadı; alınan boyut beklenenle eşleşmiyor.')
+        await pipeline(
+          response,
+          progress,
+          createWriteStream(partPath, { flags: isPartial ? 'a' : 'w' }),
+          { signal: stallController.signal }
+        )
+        if (receivedBytes !== artifact.sizeBytes) {
+          throw new Error('Bileşen indirme tamamlanmadı; alınan boyut beklenenle eşleşmiyor.')
+        }
+      } finally {
+        if (stallTimer) clearTimeout(stallTimer)
+        signal?.removeEventListener('abort', forwardAbort)
       }
     }
 
     const digest = await computeFileSha256(partPath)
-    if (digest !== definition.sha256) {
+    if (digest !== artifact.sha256) {
       await rm(partPath, { force: true })
       throw new Error('Bileşen SHA-256 doğrulaması başarısız oldu; indirme silindi.')
     }
@@ -355,19 +434,19 @@ export class ComponentManager {
 
   private async request(
     url: URL,
-    definition: ComponentDefinition,
+    artifact: ComponentArtifactDefinition,
     signal: AbortSignal | undefined,
     redirects: number,
     headers: OutgoingHttpHeaders = {}
   ): Promise<IncomingMessage> {
-    this.validateUrl(url, definition)
+    this.validateUrl(url, artifact)
     if (redirects > MAX_REDIRECTS) throw new Error('Bileşen indirmesi çok fazla yönlendirildi.')
     if (signal?.aborted) throw abortError(signal)
 
     const response = await new Promise<IncomingMessage>((resolve, reject) => {
       const request =
         url.protocol === 'https:'
-          ? httpsRequest(url, { headers, signal }, resolve)
+          ? httpsRequest(url, { headers, signal, family: 4 }, resolve)
           : httpRequest(url, { headers, signal }, resolve)
       request.setTimeout(30_000, () => {
         request.destroy(
@@ -382,7 +461,7 @@ export class ComponentManager {
     const location = response.headers.location
     response.resume()
     if (!location) throw new Error('Bileşen indirme yönlendirmesi hedef belirtmedi.')
-    return this.request(new URL(location, url), definition, signal, redirects + 1, headers)
+    return this.request(new URL(location, url), artifact, signal, redirects + 1, headers)
   }
 
   private async findExecutablePath(
@@ -441,6 +520,33 @@ async function extractWithSevenZip(
   })
 }
 
+async function extractTarXz(
+  archivePath: string,
+  targetDirectory: string,
+  sevenZipPath: string | null,
+  signal?: AbortSignal
+): Promise<void> {
+  if (process.platform !== 'win32') {
+    await runExecutable('tar', ['-xJf', archivePath, '-C', targetDirectory], {
+      timeoutMs: INSTALL_TIMEOUT_MS,
+      maxOutputBytes: 1024 * 1024,
+      signal
+    })
+    return
+  }
+  const tarStaging = join(dirname(targetDirectory), '.tar-staging')
+  await mkdir(tarStaging, { recursive: true })
+  try {
+    await extractWithSevenZip(archivePath, tarStaging, sevenZipPath, signal)
+    const extracted = await readdir(tarStaging)
+    const innerTar = extracted.find((name) => name.toLowerCase().endsWith('.tar'))
+    if (!innerTar) throw new Error('Tar arşivi .tar.xz içinden çıkarılamadı.')
+    await extractWithSevenZip(join(tarStaging, innerTar), targetDirectory, sevenZipPath, signal)
+  } finally {
+    await rm(tarStaging, { recursive: true, force: true })
+  }
+}
+
 function abortError(signal: AbortSignal): Error {
   return signal.reason instanceof Error
     ? signal.reason
@@ -453,7 +559,7 @@ function isRetryableDownloadError(error: unknown): boolean {
   if (/SHA-256|HTTP \d+|HTTPS\/izin/.test(error.message)) return false
   const code = 'code' in error && typeof error.code === 'string' ? error.code : ''
   if (TRANSIENT_NETWORK_CODES.has(code)) return true
-  return /tamamlanmadı|socket hang up|aborted|ECONNRESET/i.test(error.message)
+  return /tamamlanmadı|socket hang up|aborted|ECONNRESET|zaman aşımına/i.test(error.message)
 }
 
 function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {

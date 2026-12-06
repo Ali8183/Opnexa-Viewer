@@ -4,12 +4,12 @@
  * bu dosya ile package.json / electron-builder.yml / installer.nsh güncellenir.
  */
 export const APP_METADATA = {
-  name: 'OpenAnyFile',
-  packageName: 'openanyfile',
-  appId: 'io.openanyfile.app',
-  executableName: 'OpenAnyFile',
+  name: 'Opnexa Viewer',
+  packageName: 'opnexa-viewer',
+  appId: 'io.github.ali8183.opnexaviewer',
+  executableName: 'OpnexaViewer',
   version: '1.0.0',
   description: 'Offline universal file viewer and analyzer for every file format.',
-  githubOwner: '',
-  githubRepo: ''
+  githubOwner: 'Ali8183',
+  githubRepo: 'Opnexa-Viewer'
 } as const

@@ -60,7 +60,7 @@ describe('updateCheck & allowlisted release opener', () => {
 
     const newer = await checkForUpdates({
       owner: 'example-org',
-      repo: 'OpenAnyFile',
+      repo: 'Opnexa-Viewer',
       currentVersion: '1.0.0',
       apiBaseUrl,
       allowedHosts: new Set(['127.0.0.1'])
@@ -69,12 +69,12 @@ describe('updateCheck & allowlisted release opener', () => {
     if (newer.status === 'update-available') {
       expect(newer.latestVersion).toBe('1.2.0')
       expect(newer.releaseNotes.length).toBe(500)
-      expect(newer.releaseUrl).toBe('https://github.com/example-org/OpenAnyFile/releases')
+      expect(newer.releaseUrl).toBe('https://github.com/example-org/Opnexa-Viewer/releases')
     }
 
     const same = await checkForUpdates({
       owner: 'example-org',
-      repo: 'OpenAnyFile',
+      repo: 'Opnexa-Viewer',
       currentVersion: '1.2.0',
       apiBaseUrl,
       allowedHosts: new Set(['127.0.0.1'])
@@ -83,14 +83,14 @@ describe('updateCheck & allowlisted release opener', () => {
       status: 'up-to-date',
       currentVersion: '1.2.0',
       latestVersion: '1.2.0',
-      releaseUrl: 'https://github.com/example-org/OpenAnyFile/releases'
+      releaseUrl: 'https://github.com/example-org/Opnexa-Viewer/releases'
     })
   })
 
   it('handles HTTP error status, timeout, oversized body, and disallowed host safely', async () => {
     const disallowed = await checkForUpdates({
       owner: 'example-org',
-      repo: 'OpenAnyFile',
+      repo: 'Opnexa-Viewer',
       apiBaseUrl: 'https://evil.example.com'
     })
     expect(disallowed.status).toBe('error')
@@ -102,7 +102,7 @@ describe('updateCheck & allowlisted release opener', () => {
 
     const httpErr = await checkForUpdates({
       owner: 'example-org',
-      repo: 'OpenAnyFile',
+      repo: 'Opnexa-Viewer',
       apiBaseUrl: errApi,
       allowedHosts: new Set(['127.0.0.1'])
     })
@@ -117,7 +117,7 @@ describe('updateCheck & allowlisted release opener', () => {
     })
     const oversized = await checkForUpdates({
       owner: 'example-org',
-      repo: 'OpenAnyFile',
+      repo: 'Opnexa-Viewer',
       apiBaseUrl: bigApi,
       allowedHosts: new Set(['127.0.0.1']),
       maxBytes: 256
@@ -131,7 +131,7 @@ describe('updateCheck & allowlisted release opener', () => {
     })
     const result = await checkForUpdates({
       owner: 'example-org',
-      repo: 'OpenAnyFile',
+      repo: 'Opnexa-Viewer',
       apiBaseUrl: slowApi,
       allowedHosts: new Set(['127.0.0.1']),
       timeoutMs: 80
@@ -145,38 +145,38 @@ describe('updateCheck & allowlisted release opener', () => {
   it('validates and opens only the allowlisted GitHub releases URL', async () => {
     const opened: string[] = []
     await openAllowedReleaseUrl(
-      'https://github.com/example-org/OpenAnyFile/releases',
+      'https://github.com/example-org/Opnexa-Viewer/releases',
       'example-org',
-      'OpenAnyFile',
+      'Opnexa-Viewer',
       async (url) => {
         opened.push(url)
       }
     )
-    expect(opened).toEqual(['https://github.com/example-org/OpenAnyFile/releases'])
+    expect(opened).toEqual(['https://github.com/example-org/Opnexa-Viewer/releases'])
 
     expect(() =>
       validateGitHubReleaseUrl(
-        'http://github.com/example-org/OpenAnyFile/releases',
+        'http://github.com/example-org/Opnexa-Viewer/releases',
         'example-org',
-        'OpenAnyFile'
+        'Opnexa-Viewer'
       )
     ).toThrow()
     expect(() =>
       validateGitHubReleaseUrl(
-        'https://evil.com/example-org/OpenAnyFile/releases',
+        'https://evil.com/example-org/Opnexa-Viewer/releases',
         'example-org',
-        'OpenAnyFile'
+        'Opnexa-Viewer'
       )
     ).toThrow()
     expect(() =>
       validateGitHubReleaseUrl(
         'https://github.com/other/repo/releases',
         'example-org',
-        'OpenAnyFile'
+        'Opnexa-Viewer'
       )
     ).toThrow()
     expect(() =>
-      validateGitHubReleaseUrl('https://github.com/example-org/OpenAnyFile/releases', '', '')
+      validateGitHubReleaseUrl('https://github.com/example-org/Opnexa-Viewer/releases', '', '')
     ).toThrow()
   })
 })

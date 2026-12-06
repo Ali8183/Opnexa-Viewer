@@ -1,6 +1,5 @@
 import { readFile, stat } from 'node:fs/promises'
 import { extname } from 'node:path'
-import { componentRegistry } from '../components/registry'
 import type { ComponentManager } from '../components/manager'
 import type { ConversionCache } from '../convert/cache'
 import type { OfficePreview } from '../../shared/types'
@@ -73,13 +72,14 @@ export async function openOfficeFile(
   const lightweightPreview = await parseOfficeDocument(filePath)
   if (lightweightPreview) return lightweightPreview
 
-  const component = componentRegistry.libreoffice
+  const component = await options.components.getStatus('libreoffice')
   return {
     kind: 'requires-component',
     component: {
       id: component.id,
       name: component.name,
-      sizeBytes: component.sizeBytes
+      sizeBytes: component.sizeBytes,
+      configured: component.configured
     }
   }
 }

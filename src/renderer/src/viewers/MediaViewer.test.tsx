@@ -102,7 +102,7 @@ beforeEach(() => {
     readMetadata: vi.fn().mockResolvedValue([]),
     getToolStatuses: vi.fn().mockResolvedValue([]),
     getAboutInfo: vi.fn().mockResolvedValue({
-      name: 'OpenAnyFile',
+      name: 'Opnexa Viewer',
       version: '1.0.0',
       description: 'Test',
       electronVersion: '44',
@@ -180,5 +180,53 @@ describe('MediaViewerView', () => {
       )
     })
     expect(screen.getByRole('button', { name: 'Dönüştürerek aç' })).toBeTruthy()
+  })
+
+  it('prompts to download FFmpeg when unplayable and configured=true, or shows Hex fallback when unconfigured', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'canPlayType').mockReturnValue('')
+    ;(api.getComponentStatuses as ReturnType<typeof vi.fn>).mockResolvedValueOnce([
+      {
+        id: 'ffmpeg',
+        name: 'FFmpeg (LGPL)',
+        version: '8.1.4',
+        sizeBytes: 81_596_952,
+        installed: false,
+        configured: true
+      }
+    ])
+    const openAsHex = vi.fn()
+    render(
+      <MediaViewerView
+        file={{ ...audioFile, extension: 'avi', mimeType: 'video/x-msvideo' }}
+        context={{ openAsHex } as unknown as import('../../../shared/types').ViewerRenderContext}
+      />
+    )
+
+    await waitFor(() =>
+      expect(screen.getByText(/FFmpeg bileşeni gerekli \(~78 MB\)\. İndirilsin mi\?/)).toBeTruthy()
+    )
+    expect(screen.getByRole('button', { name: 'İndir' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Hex olarak aç' }))
+    expect(openAsHex).toHaveBeenCalledTimes(1)
+
+    cleanup()
+    ;(api.getComponentStatuses as ReturnType<typeof vi.fn>).mockResolvedValueOnce([
+      {
+        id: 'ffmpeg',
+        name: 'FFmpeg (LGPL)',
+        version: 'yapılandırılmadı',
+        sizeBytes: 0,
+        installed: false,
+        configured: false
+      }
+    ])
+    render(
+      <MediaViewerView file={{ ...audioFile, extension: 'avi', mimeType: 'video/x-msvideo' }} />
+    )
+    await waitFor(() =>
+      expect(
+        screen.getByText('FFmpeg (LGPL) bileşeni bu platform için yapılandırılmadı.')
+      ).toBeTruthy()
+    )
   })
 })

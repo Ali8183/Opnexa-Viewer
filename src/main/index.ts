@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, dialog, ipcMain, protocol } from 'electron'
+import { app, shell, BrowserWindow, dialog, ipcMain, Menu, protocol } from 'electron'
 import type { OpenDialogOptions, WebContents } from 'electron'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { open, readFile, realpath, stat } from 'node:fs/promises'
@@ -91,7 +91,7 @@ import type {
   ToolStatusSummary
 } from '../shared/types'
 import { APP_METADATA } from '../shared/appMetadata'
-import { componentRegistry } from './components/registry'
+import { componentRegistry, getPlatformArchKey } from './components/registry'
 import type { ComponentDefinition, ComponentId } from './components/registry'
 
 const MAX_FILE_BYTES = 512 * 1024 * 1024
@@ -151,7 +151,7 @@ function getAppStore(): AppStore {
   if (!appStore) {
     const storeDirectory =
       process.env.NODE_ENV === 'test' && !process.env.TEST_USER_DATA_DIR
-        ? join(app.getPath('temp'), 'EveryFileTypeOpen', 'test-store')
+        ? join(app.getPath('temp'), 'OpnexaViewer', 'test-store')
         : app.getPath('userData')
     appStore = new AppStore(storeDirectory)
   }
@@ -367,40 +367,89 @@ function getToolRuntime(): ToolRuntime {
 }
 
 async function getToolRuntimeAsync(): Promise<ToolRuntime> {
+  const manager = getComponentManager()
+  const [componentMagickPath, componentFfmpegPath, componentFfprobePath] = await Promise.all([
+    manager.getMagickPath(),
+    manager.getFfmpegPath(),
+    manager.getFfprobePath()
+  ])
   return {
     ...getToolRuntime(),
-    componentMagickPath: await getComponentManager().getMagickPath()
+    componentMagickPath,
+    componentFfmpegPath,
+    componentFfprobePath
   }
 }
 
 function buildComponentManager(componentDirectory: string): ComponentManager {
   const sevenZipPath = resolveToolPath('7z', getToolRuntime())
-  const testUrl = process.env.TEST_IMAGEMAGICK_COMPONENT_URL
-  const testSha = process.env.TEST_IMAGEMAGICK_COMPONENT_SHA256
-  const testSize = Number(process.env.TEST_IMAGEMAGICK_COMPONENT_SIZE)
+  const platformKey = getPlatformArchKey()
+  if (process.env.NODE_ENV === 'test' && platformKey) {
+    const registry: Record<ComponentId, ComponentDefinition> = { ...componentRegistry }
+    let hasOverride = false
 
-  if (
-    process.env.NODE_ENV === 'test' &&
-    testUrl &&
-    testSha &&
-    Number.isSafeInteger(testSize) &&
-    testSize > 0
-  ) {
-    const registry: Record<ComponentId, ComponentDefinition> = {
-      ...componentRegistry,
-      imagemagick: {
+    const magickUrl = process.env.TEST_IMAGEMAGICK_COMPONENT_URL
+    const magickSha = process.env.TEST_IMAGEMAGICK_COMPONENT_SHA256
+    const magickSize = Number(process.env.TEST_IMAGEMAGICK_COMPONENT_SIZE)
+    const magickArtifact = componentRegistry.imagemagick.platforms[platformKey]
+    if (
+      magickUrl &&
+      magickSha &&
+      Number.isSafeInteger(magickSize) &&
+      magickSize > 0 &&
+      magickArtifact
+    ) {
+      hasOverride = true
+      registry.imagemagick = {
         ...componentRegistry.imagemagick,
-        url: testUrl,
-        sha256: testSha,
-        sizeBytes: testSize,
-        allowedHosts: ['127.0.0.1', 'localhost']
+        platforms: {
+          ...componentRegistry.imagemagick.platforms,
+          [platformKey]: {
+            ...magickArtifact,
+            url: magickUrl,
+            sha256: magickSha,
+            sizeBytes: magickSize,
+            allowedHosts: ['127.0.0.1', 'localhost']
+          }
+        }
       }
     }
-    return new ComponentManager(componentDirectory, {
-      registry,
-      sevenZipPath,
-      allowHttpLoopbackForTests: true
-    })
+
+    const ffmpegUrl = process.env.TEST_FFMPEG_COMPONENT_URL
+    const ffmpegSha = process.env.TEST_FFMPEG_COMPONENT_SHA256
+    const ffmpegSize = Number(process.env.TEST_FFMPEG_COMPONENT_SIZE)
+    const ffmpegArtifact = componentRegistry.ffmpeg.platforms[platformKey]
+    if (
+      ffmpegUrl &&
+      ffmpegSha &&
+      Number.isSafeInteger(ffmpegSize) &&
+      ffmpegSize > 0 &&
+      ffmpegArtifact
+    ) {
+      hasOverride = true
+      registry.ffmpeg = {
+        ...componentRegistry.ffmpeg,
+        platforms: {
+          ...componentRegistry.ffmpeg.platforms,
+          [platformKey]: {
+            ...ffmpegArtifact,
+            archiveType: '7z',
+            url: ffmpegUrl,
+            sha256: ffmpegSha,
+            sizeBytes: ffmpegSize,
+            allowedHosts: ['127.0.0.1', 'localhost']
+          }
+        }
+      }
+    }
+
+    if (hasOverride) {
+      return new ComponentManager(componentDirectory, {
+        registry,
+        sevenZipPath,
+        allowHttpLoopbackForTests: true
+      })
+    }
   }
 
   return new ComponentManager(componentDirectory, { sevenZipPath })
@@ -424,7 +473,12 @@ function validateJobId(value: unknown): string {
 }
 
 function validateComponentId(value: unknown): ComponentId {
-  if (value !== 'libreoffice' && value !== 'imagemagick' && value !== 'ghostscript') {
+  if (
+    value !== 'libreoffice' &&
+    value !== 'imagemagick' &&
+    value !== 'ghostscript' &&
+    value !== 'ffmpeg'
+  ) {
     throw new TypeError('Bileşen kimliği geçersiz.')
   }
   return value
@@ -505,6 +559,18 @@ function reportComponentProgress(
   sender.send('components:progress', update)
 }
 
+function createMacApplicationMenu(): void {
+  if (process.platform !== 'darwin') return
+  const template: Electron.MenuItemConstructorOptions[] = [
+    { role: 'appMenu' },
+    { role: 'fileMenu' },
+    { role: 'editMenu' },
+    { role: 'viewMenu' },
+    { role: 'windowMenu' }
+  ]
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
 function createWindow(): void {
   // Create the browser window.
   mainWindow = new BrowserWindow({
@@ -551,6 +617,15 @@ const gotSingleInstanceLock = skipSingleInstanceLock ? true : app.requestSingleI
 if (!gotSingleInstanceLock) {
   app.quit()
 } else {
+  app.on('open-file', (event, filePath) => {
+    event.preventDefault()
+    if (app.isReady()) {
+      void dispatchExternalFile(filePath)
+    } else {
+      pendingExternalFiles.push(filePath)
+    }
+  })
+
   app.on('second-instance', (_event, argv) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore()
@@ -574,17 +649,20 @@ if (gotSingleInstanceLock) {
       }
       protocol.handle('app-file', handleMediaRequest)
       conversionCache = new ConversionCache(
-        join(app.getPath('temp'), 'EveryFileTypeOpen', 'conversion-cache')
+        join(app.getPath('temp'), 'OpnexaViewer', 'conversion-cache')
       )
       const componentDirectory =
         process.env.TEST_COMPONENTS_DIR ||
         (process.env.NODE_ENV === 'test'
-          ? join(app.getPath('temp'), 'EveryFileTypeOpen', 'test-components')
+          ? join(app.getPath('temp'), 'OpnexaViewer', 'test-components')
           : join(app.getPath('userData'), 'components'))
       componentManager = buildComponentManager(componentDirectory)
 
       // Set app user model id for windows
-      electronApp.setAppUserModelId(APP_METADATA.appId)
+      if (process.platform === 'win32') {
+        electronApp.setAppUserModelId(APP_METADATA.appId)
+      }
+      createMacApplicationMenu()
 
       // Default open or close DevTools by F12 in development
       // and ignore CommandOrControl + R in production.
@@ -770,6 +848,12 @@ if (gotSingleInstanceLock) {
 
       ipcMain.handle('app:checkForUpdates', async (event) => {
         requireApplicationWindow(event.sender)
+        if (process.env.NODE_ENV === 'test' && process.env.TEST_UPDATE_CHECK_API_URL) {
+          return checkForUpdates({
+            apiBaseUrl: process.env.TEST_UPDATE_CHECK_API_URL,
+            allowedHosts: new Set(['127.0.0.1'])
+          })
+        }
         return checkForUpdates()
       })
 
@@ -1203,7 +1287,7 @@ if (gotSingleInstanceLock) {
 
       ipcMain.handle('media:probe', async (_event, path: unknown) => {
         const authorizedPath = requireAuthorizedPath(path)
-        const ffprobePath = requireToolPath('ffprobe', getToolRuntime())
+        const ffprobePath = requireToolPath('ffprobe', await getToolRuntimeAsync())
         return probeMediaFile(authorizedPath, ffprobePath)
       })
 
@@ -1218,10 +1302,11 @@ if (gotSingleInstanceLock) {
         const jobId = validateJobId(rawJobId)
         const job = startConversion(event.sender, jobId)
         try {
+          const runtime = await getToolRuntimeAsync()
           const converted = await convertMediaFile(authorizedPath, {
             cache: getConversionCache(),
-            binaryPath: requireToolPath('ffmpeg', getToolRuntime()),
-            ffprobePath: resolveToolPath('ffprobe', getToolRuntime()) ?? undefined,
+            binaryPath: requireToolPath('ffmpeg', runtime),
+            ffprobePath: resolveToolPath('ffprobe', runtime) ?? undefined,
             signal: job.controller.signal,
             onProgress: (percent) => reportConversionProgress(event.sender, jobId, percent)
           })

@@ -19,6 +19,8 @@ export interface ToolRuntime {
   platform?: NodeJS.Platform
   arch?: string
   componentMagickPath?: string | null
+  componentFfmpegPath?: string | null
+  componentFfprobePath?: string | null
   packageBinaryPaths?: Partial<Record<ToolId, string | null>>
   fileExists?: (path: string) => boolean
 }
@@ -43,19 +45,19 @@ export const toolRegistry: Readonly<Record<ToolId, ToolDefinition>> = {
   ffmpeg: {
     id: 'ffmpeg',
     name: 'FFmpeg',
-    packageName: 'ffmpeg-static',
+    packageName: 'FFmpeg LGPL (BtbN isteğe bağlı bileşen)',
     versionArgs: ['-version']
   },
   ffprobe: {
     id: 'ffprobe',
     name: 'FFprobe',
-    packageName: 'ffprobe-static',
+    packageName: 'FFmpeg LGPL (BtbN isteğe bağlı bileşen)',
     versionArgs: ['-version']
   },
   exiftool: {
     id: 'exiftool',
     name: 'ExifTool',
-    packageName: 'exiftool-vendored.exe',
+    packageName: 'exiftool-vendored',
     versionArgs: ['-ver']
   },
   '7z': {
@@ -67,7 +69,7 @@ export const toolRegistry: Readonly<Record<ToolId, ToolDefinition>> = {
   magick: {
     id: 'magick',
     name: 'ImageMagick',
-    packageName: 'ImageMagick portable (Windows x64)',
+    packageName: 'ImageMagick portable (isteğe bağlı bileşen)',
     versionArgs: ['-version']
   }
 }
@@ -75,10 +77,18 @@ export const toolRegistry: Readonly<Record<ToolId, ToolDefinition>> = {
 function getPackageBinaryPath(id: ToolId, runtime: ToolRuntime): string | null {
   const override = runtime.packageBinaryPaths?.[id]
   if (override !== undefined) return override
+  if (id === 'ffmpeg') return runtime.componentFfmpegPath ?? null
+  if (id === 'ffprobe') return runtime.componentFfprobePath ?? null
   if (id === 'magick') {
     if (runtime.componentMagickPath !== undefined) return runtime.componentMagickPath
-    // ImageMagick artık uygulamayla paketlenmez; yalnızca geliştirme ortamındaki yerel araca düşülür.
-    if (runtime.isPackaged) return null
+    // ImageMagick artık uygulamayla paketlenmez; yalnızca geliştirme ortamındaki Win64 yerel aracına düşülür.
+    if (
+      runtime.isPackaged ||
+      (runtime.platform ?? process.platform) !== 'win32' ||
+      (runtime.arch ?? process.arch) !== 'x64'
+    ) {
+      return null
+    }
     const root = runtime.projectRoot
     if (!root) return null
     return join(root, 'resources', 'bin', 'imagemagick', 'magick.exe')
@@ -91,9 +101,11 @@ function getPackageBinaryPath(id: ToolId, runtime: ToolRuntime): string | null {
 
   const appRequire = createRequire(join(packageRoot, 'package.json'))
   try {
-    if (id === 'ffmpeg') return appRequire('ffmpeg-static') as string | null
-    if (id === 'ffprobe') return (appRequire('ffprobe-static') as { path?: string }).path ?? null
-    if (id === 'exiftool') return appRequire('exiftool-vendored.exe') as string
+    if (id === 'exiftool') {
+      const platform = runtime.platform ?? process.platform
+      const packageName = platform === 'win32' ? 'exiftool-vendored.exe' : 'exiftool-vendored.pl'
+      return appRequire(packageName) as string
+    }
     return (appRequire('7zip-bin') as { path7za?: string }).path7za ?? null
   } catch (error) {
     if (
@@ -131,25 +143,12 @@ export function resolvePackagedBinaryPath(
 }
 
 export function resolveToolPath(id: ToolId, runtime: ToolRuntime = {}): string | null {
-  if (
-    id === 'magick' &&
-    runtime.packageBinaryPaths?.magick === undefined &&
-    (runtime.platform ?? process.platform) !== 'win32'
-  ) {
-    return null
-  }
-  if (
-    id === 'magick' &&
-    runtime.packageBinaryPaths?.magick === undefined &&
-    (runtime.arch ?? process.arch) !== 'x64'
-  ) {
-    return null
-  }
   const binaryPath = getPackageBinaryPath(id, runtime)
   if (!binaryPath) return null
 
+  const isComponentTool = id === 'magick' || id === 'ffmpeg' || id === 'ffprobe'
   const resolvedPath =
-    runtime.isPackaged && id !== 'magick'
+    runtime.isPackaged && !isComponentTool
       ? resolvePackagedBinaryPath(binaryPath, runtime.resourcesPath ?? '')
       : binaryPath
   if (!resolvedPath) return null
