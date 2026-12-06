@@ -29,6 +29,8 @@ let closingApp = false
 const consoleErrors: string[] = []
 let electronOutput = ''
 let mockComponentServer: Server | null = null
+let userDataDir = ''
+let allowCrashConsoleError = false
 
 test.beforeAll(async () => {
   await mkdir(screenshots, { recursive: true })
@@ -340,10 +342,13 @@ endsolid triangle
     mockComponentServer!.listen(0, '127.0.0.1', resolveListen)
   )
   const mockAddress = mockComponentServer.address() as AddressInfo
+  userDataDir = join(fixtureDirectory, 'user-data')
+  await mkdir(userDataDir, { recursive: true })
 
   const launchEnv: Record<string, string | undefined> = {
     ...process.env,
     NODE_ENV: 'test',
+    TEST_USER_DATA_DIR: userDataDir,
     TEST_IMAGEMAGICK_COMPONENT_URL: `http://127.0.0.1:${mockAddress.port}/imagemagick.7z`,
     TEST_IMAGEMAGICK_COMPONENT_SHA256: magickArchiveSha256,
     TEST_IMAGEMAGICK_COMPONENT_SIZE: String(magickArchiveBytes.length)
@@ -380,9 +385,22 @@ endsolid triangle
     )
   }
   page.on('console', (message) => {
-    if (message.type() === 'error') consoleErrors.push(message.text())
+    if (message.type() === 'error') {
+      const text = message.text()
+      if (
+        text.includes('Test amaçlı görüntüleyici çökmesi') ||
+        text.includes('ViewerErrorBoundary') ||
+        (allowCrashConsoleError && text.includes('Minified React error'))
+      ) {
+        return
+      }
+      consoleErrors.push(text)
+    }
   })
-  page.on('pageerror', (error) => consoleErrors.push(error.message))
+  page.on('pageerror', (error) => {
+    if (error.message.includes('Test amaçlı görüntüleyici çökmesi')) return
+    consoleErrors.push(error.message)
+  })
   await page.waitForSelector('.toolbar')
 
   fixtures = paths
@@ -606,6 +624,11 @@ test('without ImageMagick, TIFF converts via FFmpeg while TGA and HEIC prompt fo
     })
     .toBe(128)
   await capture('converted-tga')
+
+  // Sonraki TIFF ve TGA testlerinin temiz sekmelerle başlaması için bu testte açılan sekmeleri kapat
+  while ((await page.locator('.tab-close-btn').count()) > 0) {
+    await page.locator('.tab-close-btn').first().click()
+  }
 })
 
 test('TIFF pages render and metadata loads in the details panel', async () => {
@@ -807,7 +830,7 @@ test('component screen shows status and unsupported Office file offers Hex fallb
   await expect(dialog).toContainText('ImageMagick')
   await expect(dialog).toContainText('Kurulu')
   await capture('component-status')
-  await page.getByRole('button', { name: 'Kapat' }).click()
+  await dialog.getByRole('button', { name: 'Kapat' }).click()
 
   await dropFile(fixtures.legacyDoc, 'office-component-prompt', 'OfficeViewer')
   const prompt = page.locator('.office-component-prompt')
@@ -893,9 +916,16 @@ test('HexViewer analysis tabs extract strings, plot entropy chart, and compute f
 })
 
 test('npm run dev starts Electron cleanly even when ELECTRON_RUN_AS_NODE=1 is set', async () => {
+  const devUserDataDir = join(fixtureDirectory, 'dev-user-data')
+  await mkdir(devUserDataDir, { recursive: true })
   const child = spawn('cmd.exe', ['/d', '/s', '/c', 'npm', 'run', 'dev'], {
     cwd: root,
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: '1',
+      TEST_USER_DATA_DIR: devUserDataDir,
+      SKIP_SINGLE_INSTANCE_LOCK: '1'
+    }
   })
   let combinedOutput = ''
   const stripAnsi = (value: string): string =>
@@ -995,6 +1025,173 @@ test('Legacy EML and CRT viewers render headers, sandboxed email HTML, and X.509
   await expect(page.locator('.legacy-viewer')).toContainText('SHA-256 Parmak İzi')
   await capture('legacy-crt')
   await awaitNoConsoleErrors()
+})
+
+test('tabs open, deduplicate duplicate paths, switch, and close via button and Ctrl+W', async () => {
+  // Önce tüm açık sekmeleri kapat
+  while ((await page.locator('.tab-close-btn').count()) > 0) {
+    await page.locator('.tab-close-btn').first().click()
+  }
+
+  await dropFile(fixtures.txt, 'tabs-first', 'TextViewer')
+  await dropFile(fixtures.json, 'tabs-second', 'TextViewer')
+  const tabs = page.locator('[role="tab"]')
+  await expect(tabs).toHaveCount(2)
+
+  // Aynı dosyayı tekrar açmak yeni sekme eklememeli, var olan sekmeye geçmeli
+  await dropFile(fixtures.txt, 'tabs-duplicate', 'TextViewer')
+  await expect(tabs).toHaveCount(2)
+  await expect(page.locator('.tab-item.active [role="tab"]')).toContainText('sample.txt')
+
+  // Sekme tıklayarak geçiş
+  await tabs.nth(1).click()
+  await expect(page.locator('.file-info-bar')).toContainText('sample.json')
+
+  // Ctrl+W ile aktif sekmeyi kapat ve sonra kalan sekmeyi X düğmesiyle kapat
+  await page.keyboard.press('Control+w')
+  await expect(tabs).toHaveCount(1)
+  await page.locator('.tab-close-btn').first().click()
+  await expect(tabs).toHaveCount(0)
+  await expect(page.locator('.welcome-screen')).toBeVisible()
+})
+
+test('folder explorer opens directory, filters entries, and opens clicked file in tab', async () => {
+  const explorerDir = join(fixtureDirectory, 'explorer-sample')
+  await mkdir(explorerDir, { recursive: true })
+  await writeFile(join(explorerDir, 'inside-folder.txt'), 'Klasör içindeki dosya metni')
+  await writeFile(join(explorerDir, 'ignored-item.log'), 'diğer log içeriği')
+
+  await app.evaluate(({ dialog }, targetDir) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [targetDir] })
+  }, explorerDir)
+
+  await page.getByRole('button', { name: 'Klasör Aç' }).first().click()
+  const sidebar = page.getByRole('complementary', { name: 'Klasör Gezgini' })
+  await expect(sidebar).toBeVisible()
+  await sidebar.getByRole('searchbox').fill('inside')
+  await expect(sidebar.getByText('inside-folder.txt')).toBeVisible()
+  await expect(sidebar.getByText('ignored-item.log')).toHaveCount(0)
+
+  await sidebar.getByText('inside-folder.txt').click()
+  await expect(page.getByText('Görüntüleyici: TextViewer', { exact: true })).toBeVisible()
+  await expect(page.locator('[role="tab"]').last()).toContainText('inside-folder.txt')
+
+  await sidebar.getByRole('button', { name: 'Klasörü kapat' }).click()
+  await expect(sidebar).toHaveCount(0)
+})
+
+test('settings switches between light and dark theme, shortcuts open on ?, and recents persist', async () => {
+  const getBodyBg = (): Promise<string> =>
+    page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  const darkBg = await getBodyBg()
+  await capture('theme-dark')
+
+  await page.getByRole('button', { name: 'Ayarlar' }).click()
+  const settingsDialog = page.getByRole('dialog', { name: 'Ayarlar' })
+  await expect(settingsDialog).toBeVisible()
+  await settingsDialog.getByLabel('Tema').selectOption('light')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  const lightBg = await getBodyBg()
+  expect(lightBg).not.toBe(darkBg)
+  await settingsDialog.getByRole('button', { name: 'Kapat' }).click()
+  await capture('theme-light')
+
+  // Koyu temaya geri dön
+  await page.getByRole('button', { name: 'Ayarlar' }).click()
+  await page.getByRole('dialog', { name: 'Ayarlar' }).getByLabel('Tema').selectOption('dark')
+  await page.getByRole('dialog', { name: 'Ayarlar' }).getByRole('button', { name: 'Kapat' }).click()
+
+  // ? kısayolu penceresini doğrula
+  await page.evaluate(() =>
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }))
+  )
+  await expect(page.getByRole('dialog', { name: 'Klavye Kısayolları' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // Sekmeleri kapatınca açılış ekranında son açılanlar görünmeli
+  while ((await page.locator('.tab-close-btn').count()) > 0) {
+    await page.locator('.tab-close-btn').first().click()
+  }
+  const welcome = page.locator('.welcome-screen')
+  await expect(welcome).toBeVisible()
+  await expect(welcome.locator('.welcome-recent-list')).toContainText('sample.txt')
+})
+
+test('single-instance lock forwards CLI file from second instance into existing window tab', async () => {
+  const cliFile = await writeFixture('cli-second-instance.txt', 'Second instance CLI content')
+  const electronExe = appRequire('electron') as string
+  const env = { ...process.env, NODE_ENV: 'test', TEST_USER_DATA_DIR: userDataDir }
+  delete env.ELECTRON_RUN_AS_NODE
+
+  const secondExitCode = await new Promise<number | null>((resolveExit) => {
+    const child = spawn(electronExe, [join(root, 'out', 'main', 'index.js'), cliFile], {
+      cwd: root,
+      env
+    })
+    child.on('exit', (code) => resolveExit(code))
+  })
+  expect(secondExitCode).toBe(0)
+  await expect(page.locator('[role="tab"]')).toContainText(['cli-second-instance.txt'])
+  await expect(page.locator('.file-info-bar')).toContainText('cli-second-instance.txt')
+})
+
+test('ViewerErrorBoundary catches deliberate crash and falls back cleanly to Analiz (HexViewer)', async () => {
+  // Açık sekmeleri kapat ki dragenter mevcut sekmeyi yeniden render etmesin
+  while ((await page.locator('.tab-close-btn').count()) > 0) {
+    await page.locator('.tab-close-btn').first().click()
+  }
+  allowCrashConsoleError = true
+  try {
+    await page.evaluate(() => {
+      window.__FORCE_VIEWER_CRASH__ = true
+    })
+    await dropFile(fixtures.json, 'crash-fallback', 'HexViewer')
+    await expect(page.locator('.hex-viewer')).toBeVisible()
+    await expect(page.locator('.error-message')).toContainText('Analiz (Hex)')
+  } finally {
+    allowCrashConsoleError = false
+  }
+  await awaitNoConsoleErrors()
+})
+
+test('30 file open-close cycles keep process memory bounded without runaway leak', async () => {
+  while ((await page.locator('.tab-close-btn').count()) > 0) {
+    await page.locator('.tab-close-btn').first().click()
+  }
+  const loopDir = join(fixtureDirectory, 'memory-loop')
+  await mkdir(loopDir, { recursive: true })
+  const loopPayload = Buffer.alloc(64 * 1024, 0x41)
+  const loopFiles: string[] = []
+  for (let i = 0; i < 30; i += 1) {
+    const target = join(loopDir, `loop-${i}.bin`)
+    await writeFile(target, loopPayload)
+    loopFiles.push(target)
+  }
+
+  await app.evaluate(({ dialog }, targetDir) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [targetDir] })
+  }, loopDir)
+  await page.getByRole('button', { name: 'Klasör Aç' }).first().click()
+
+  const sidebar = page.getByRole('complementary', { name: 'Klasör Gezgini' })
+  await expect(sidebar).toBeVisible()
+  const before = await page.evaluate(() => window.api.getMemoryUsage())
+  for (let i = 0; i < 30; i += 1) {
+    const filename = `loop-${i}.bin`
+    await sidebar.getByText(filename, { exact: true }).click()
+    await expect(page.locator('.file-info-bar')).toContainText(filename)
+    await page.locator('.tab-close-btn').first().click()
+  }
+  const after = await page.evaluate(() => window.api.getMemoryUsage())
+  const rssDeltaMiB = (after.rss - before.rss) / (1024 * 1024)
+  const heapDeltaMiB = (after.heapUsed - before.heapUsed) / (1024 * 1024)
+  console.log(
+    `[Memory E2E 30 cycles] RSS before=${(before.rss / 1048576).toFixed(1)}MiB after=${(after.rss / 1048576).toFixed(1)}MiB delta=${rssDeltaMiB.toFixed(1)}MiB | Heap delta=${heapDeltaMiB.toFixed(1)}MiB`
+  )
+  expect(rssDeltaMiB).toBeLessThan(150)
+  await sidebar.getByRole('button', { name: 'Klasörü kapat' }).click()
 })
 
 function createMinimalDxfFixture(): string {

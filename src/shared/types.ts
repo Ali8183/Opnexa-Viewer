@@ -528,10 +528,67 @@ export type ViewerContent =
   | ScientificDocument
   | LegacyDocument
 
+export type ThemeMode = 'dark' | 'light' | 'system'
+export type AppLanguage = 'tr' | 'en'
+
+export interface AppSettings {
+  theme: ThemeMode
+  language: AppLanguage
+  defaultStringsMinLength: number
+  textFontSize: number
+}
+
+export interface RecentEntry {
+  path: string
+  name: string
+  kind: 'file' | 'folder'
+  extension: string
+  openedAt: string
+}
+
+export interface FolderInfo {
+  path: string
+  name: string
+}
+
+export interface FolderEntry {
+  name: string
+  path: string
+  isDirectory: boolean
+  isSymlink: boolean
+  isSymlinkLoop: boolean
+  size: number
+  extension: string
+}
+
+export interface FolderListing {
+  directory: string
+  entries: FolderEntry[]
+  truncated: boolean
+  error?: string
+}
+
+export interface MemoryStats {
+  rss: number
+  heapTotal: number
+  heapUsed: number
+  external: number
+}
+
+export interface TabViewState {
+  zoom?: number
+  scrollTop?: number
+  scrollLeft?: number
+}
+
 export interface ViewerRenderContext {
   updateFileInfo?(changes: Partial<FileInfo>): void
   openAsHex?(): void
   openAsText?(): void
+  settings?: AppSettings
+  resolvedTheme?: 'dark' | 'light'
+  viewState?: TabViewState
+  onViewStateChange?(patch: TabViewState): void
 }
 
 export interface ViewerLoadContext {

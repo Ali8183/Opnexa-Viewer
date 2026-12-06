@@ -1,5 +1,6 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
 import type {
+  AppSettings,
   ArchiveListing,
   CadDocument,
   ComponentDownloadProgress,
@@ -15,6 +16,8 @@ import type {
   FileHashesResult,
   FileInfo,
   FileSearchResult,
+  FolderInfo,
+  FolderListing,
   DatabaseDocument,
   DatabasePage,
   GISDocument,
@@ -22,11 +25,13 @@ import type {
   ImageConversionResult,
   LegacyDocument,
   MediaProbeInfo,
+  MemoryStats,
   MetadataGroup,
   ModelReadProgress,
   OfficePreview,
   OptionalComponentId,
   OptionalComponentStatus,
+  RecentEntry,
   ScientificDocument,
   StringsExtractionResult,
   ToolStatusSummary
@@ -37,6 +42,21 @@ declare global {
     electron: ElectronAPI
     api: {
       openFile(): Promise<FileInfo | null>
+      openFiles(): Promise<FileInfo[]>
+      openFolder(): Promise<FolderInfo | null>
+      readFolderDir(rootPath: string, dirPath: string): Promise<FolderListing>
+      openFolderFile(rootPath: string, filePath: string): Promise<FileInfo>
+      getRecents(): Promise<RecentEntry[]>
+      openRecent(path: string, kind: 'file' | 'folder'): Promise<FileInfo | FolderInfo>
+      removeRecent(path: string): Promise<RecentEntry[]>
+      clearRecents(): Promise<RecentEntry[]>
+      getSettings(): Promise<AppSettings>
+      updateSettings(patch: Partial<AppSettings>): Promise<AppSettings>
+      showInFolder(path: string): Promise<void>
+      openWithDefault(path: string): Promise<void>
+      consumeInitialFiles(): Promise<FileInfo[]>
+      getMemoryUsage(): Promise<MemoryStats>
+      onOpenExternalFile(callback: (file: FileInfo) => void): () => void
       getFileInfo(path: string): Promise<FileInfo>
       getPathForFile(file: File): Promise<string>
       readFile(path: string, maxBytes: number): Promise<Uint8Array>

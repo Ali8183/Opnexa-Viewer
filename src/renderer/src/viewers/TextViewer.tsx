@@ -43,7 +43,17 @@ function getLanguage(extension: string): string {
   return languageByExtension[extension.toLowerCase()] ?? 'plaintext'
 }
 
-function TextEditor({ file, text }: { file: FileInfo; text: string }): React.JSX.Element {
+function TextEditor({
+  file,
+  text,
+  theme = 'vs-dark',
+  fontSize = 14
+}: {
+  file: FileInfo
+  text: string
+  theme?: 'vs-dark' | 'vs'
+  fontSize?: number
+}): React.JSX.Element {
   const editorElement = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -52,7 +62,8 @@ function TextEditor({ file, text }: { file: FileInfo; text: string }): React.JSX
     const editor = monaco.editor.create(editorElement.current, {
       value: text,
       language: getLanguage(file.extension),
-      theme: 'vs-dark',
+      theme,
+      fontSize,
       readOnly: true,
       lineNumbers: 'on',
       automaticLayout: true,
@@ -61,7 +72,7 @@ function TextEditor({ file, text }: { file: FileInfo; text: string }): React.JSX
     })
 
     return () => editor.dispose()
-  }, [file.extension, text])
+  }, [file.extension, fontSize, text, theme])
 
   return (
     <div
@@ -75,11 +86,16 @@ function TextEditor({ file, text }: { file: FileInfo; text: string }): React.JSX
 
 export function TextViewerView({
   file,
-  text
+  text,
+  resolvedTheme,
+  fontSize
 }: {
   file: FileInfo
   text: string
+  resolvedTheme?: 'dark' | 'light'
+  fontSize?: number
 }): React.JSX.Element {
+  const monacoTheme = resolvedTheme === 'light' ? 'vs' : 'vs-dark'
   return (
     <section className="file-viewer text-viewer">
       {file.size > 5 * 1024 * 1024 && (
@@ -87,7 +103,7 @@ export function TextViewerView({
           Dosya kısaltıldı. İlk 5 MB gösteriliyor.
         </p>
       )}
-      <TextEditor file={file} text={text} />
+      <TextEditor file={file} text={text} theme={monacoTheme} fontSize={fontSize} />
     </section>
   )
 }

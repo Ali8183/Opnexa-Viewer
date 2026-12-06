@@ -108,6 +108,11 @@ export const ImageViewer: Viewer = {
         onFileInfoChange: context?.updateFileInfo
       })
     }
-    return createElement(ImageViewerView, { file, content })
+    return createElement(ImageViewerView, {
+      file,
+      content,
+      initialScale: context?.viewState?.zoom,
+      onScaleChange: (zoom) => context?.onViewStateChange?.({ zoom })
+    })
   }
 }

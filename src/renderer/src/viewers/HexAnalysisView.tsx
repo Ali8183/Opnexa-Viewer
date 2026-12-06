@@ -27,10 +27,12 @@ function parseOffsetInput(raw: string): number | null {
 
 export function HexAnalysisView({
   file,
-  initialBytes
+  initialBytes,
+  defaultMinLength = 5
 }: {
   file: FileInfo
   initialBytes: Uint8Array
+  defaultMinLength?: number
 }): React.JSX.Element {
   const [activeTab, setActiveTab] = useState<AnalysisTab>('hex')
 
@@ -46,7 +48,7 @@ export function HexAnalysisView({
   const offsetInputRef = useRef<HTMLInputElement>(null)
 
   // Strings durumu
-  const [minLength, setMinLength] = useState(5)
+  const [minLength, setMinLength] = useState(defaultMinLength)
   const [stringsFilter, setStringsFilter] = useState('')
   const [encodingFilter, setEncodingFilter] = useState<'ALL' | 'ASCII' | 'UTF-16LE'>('ALL')
   const [stringsResult, setStringsResult] = useState<StringsExtractionResult | null>(null)
@@ -680,15 +682,48 @@ export function HexAnalysisView({
             </div>
             <div>
               <dt>MD5</dt>
-              <dd className="mono-cell">{hashes?.md5 ?? 'Hesaplanıyor…'}</dd>
+              <dd className="mono-cell copyable-cell">
+                <span>{hashes?.md5 ?? 'Hesaplanıyor…'}</span>
+                {hashes?.md5 && (
+                  <button
+                    type="button"
+                    className="copy-btn"
+                    onClick={() => void navigator.clipboard?.writeText(hashes.md5)}
+                  >
+                    Kopyala
+                  </button>
+                )}
+              </dd>
             </div>
             <div>
               <dt>SHA-1</dt>
-              <dd className="mono-cell">{hashes?.sha1 ?? 'Hesaplanıyor…'}</dd>
+              <dd className="mono-cell copyable-cell">
+                <span>{hashes?.sha1 ?? 'Hesaplanıyor…'}</span>
+                {hashes?.sha1 && (
+                  <button
+                    type="button"
+                    className="copy-btn"
+                    onClick={() => void navigator.clipboard?.writeText(hashes.sha1)}
+                  >
+                    Kopyala
+                  </button>
+                )}
+              </dd>
             </div>
             <div>
               <dt>SHA-256</dt>
-              <dd className="mono-cell">{hashes?.sha256 ?? 'Hesaplanıyor…'}</dd>
+              <dd className="mono-cell copyable-cell">
+                <span>{hashes?.sha256 ?? 'Hesaplanıyor…'}</span>
+                {hashes?.sha256 && (
+                  <button
+                    type="button"
+                    className="copy-btn"
+                    onClick={() => void navigator.clipboard?.writeText(hashes.sha256)}
+                  >
+                    Kopyala
+                  </button>
+                )}
+              </dd>
             </div>
           </dl>
         </div>

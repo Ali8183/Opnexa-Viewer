@@ -1,5 +1,5 @@
 import { Suspense, createElement, lazy } from 'react'
-import type { FileInfo, Viewer, ViewerContent } from '../../../shared/types'
+import type { FileInfo, Viewer, ViewerContent, ViewerRenderContext } from '../../../shared/types'
 
 const LazyTextViewerView = lazy(() =>
   import('./TextViewer').then((module) => ({ default: module.TextViewerView }))
@@ -53,7 +53,11 @@ const textExtensions = new Set([
   'dart'
 ])
 
-function renderTextViewer(file: FileInfo, content: ViewerContent): React.ReactNode {
+function renderTextViewer(
+  file: FileInfo,
+  content: ViewerContent,
+  context?: ViewerRenderContext
+): React.ReactNode {
   if (!(content instanceof Uint8Array) && typeof content !== 'string') return null
   const text = typeof content === 'string' ? content : new TextDecoder('utf-8').decode(content)
   return createElement(
@@ -65,7 +69,12 @@ function renderTextViewer(file: FileInfo, content: ViewerContent): React.ReactNo
         'Metin düzenleyici yükleniyor…'
       )
     },
-    createElement(LazyTextViewerView, { file, text })
+    createElement(LazyTextViewerView, {
+      file,
+      text,
+      resolvedTheme: context?.resolvedTheme,
+      fontSize: context?.settings?.textFontSize
+    })
   )
 }
 

@@ -27,19 +27,32 @@ export function ImageViewerView({
   content,
   pageCount = 1,
   pageIndex = 0,
+  initialScale,
+  onScaleChange,
   onPageChange
 }: {
   file: FileInfo
   content: Uint8Array
   pageCount?: number
   pageIndex?: number
+  initialScale?: number
+  onScaleChange?: (scale: number) => void
   onPageChange?: (pageIndex: number) => void
 }): React.JSX.Element {
   const viewport = useRef<HTMLDivElement>(null)
   const image = useRef<HTMLImageElement>(null)
   const dragStart = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
   const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null)
-  const [scale, setScale] = useState(1)
+  const [scale, setScale] = useState(initialScale ?? 1)
+  const onScaleChangeRef = useRef(onScaleChange)
+
+  useEffect(() => {
+    onScaleChangeRef.current = onScaleChange
+  }, [onScaleChange])
+
+  useEffect(() => {
+    onScaleChangeRef.current?.(scale)
+  }, [scale])
 
   const source = useMemo(() => {
     const bytes = new Uint8Array(content)
@@ -137,7 +150,7 @@ export function ImageViewerView({
               const width = event.currentTarget.naturalWidth
               const height = event.currentTarget.naturalHeight
               setDimensions({ width, height })
-              if (viewport.current && width > 0 && height > 0) {
+              if (viewport.current && width > 0 && height > 0 && initialScale === undefined) {
                 setScale(
                   Math.min(
                     (viewport.current.clientWidth - 32) / width,

@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import type {
+  AppSettings,
   ArchiveListing,
   CadDocument,
   ComponentDownloadProgress,
@@ -16,6 +17,8 @@ import type {
   FileHashesResult,
   FileInfo,
   FileSearchResult,
+  FolderInfo,
+  FolderListing,
   DatabaseDocument,
   DatabasePage,
   GISDocument,
@@ -23,11 +26,13 @@ import type {
   ImageConversionResult,
   LegacyDocument,
   MediaProbeInfo,
+  MemoryStats,
   MetadataGroup,
   ModelReadProgress,
   OfficePreview,
   OptionalComponentId,
   OptionalComponentStatus,
+  RecentEntry,
   ScientificDocument,
   StringsExtractionResult,
   ToolStatusSummary
@@ -36,6 +41,31 @@ import type {
 // Custom APIs for renderer
 const api = {
   openFile: (): Promise<FileInfo | null> => ipcRenderer.invoke('dialog:openFile'),
+  openFiles: (): Promise<FileInfo[]> => ipcRenderer.invoke('dialog:openFiles'),
+  openFolder: (): Promise<FolderInfo | null> => ipcRenderer.invoke('dialog:openFolder'),
+  readFolderDir: (rootPath: string, dirPath: string): Promise<FolderListing> =>
+    ipcRenderer.invoke('folder:readDir', rootPath, dirPath),
+  openFolderFile: (rootPath: string, filePath: string): Promise<FileInfo> =>
+    ipcRenderer.invoke('folder:openFile', rootPath, filePath),
+  getRecents: (): Promise<RecentEntry[]> => ipcRenderer.invoke('recents:list'),
+  openRecent: (path: string, kind: 'file' | 'folder'): Promise<FileInfo | FolderInfo> =>
+    ipcRenderer.invoke('recents:open', path, kind),
+  removeRecent: (path: string): Promise<RecentEntry[]> =>
+    ipcRenderer.invoke('recents:remove', path),
+  clearRecents: (): Promise<RecentEntry[]> => ipcRenderer.invoke('recents:clear'),
+  getSettings: (): Promise<AppSettings> => ipcRenderer.invoke('settings:get'),
+  updateSettings: (patch: Partial<AppSettings>): Promise<AppSettings> =>
+    ipcRenderer.invoke('settings:update', patch),
+  showInFolder: (path: string): Promise<void> => ipcRenderer.invoke('shell:showInFolder', path),
+  openWithDefault: (path: string): Promise<void> =>
+    ipcRenderer.invoke('shell:openWithDefault', path),
+  consumeInitialFiles: (): Promise<FileInfo[]> => ipcRenderer.invoke('app:consumeInitialFiles'),
+  getMemoryUsage: (): Promise<MemoryStats> => ipcRenderer.invoke('app:memoryUsage'),
+  onOpenExternalFile: (callback: (file: FileInfo) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, file: FileInfo): void => callback(file)
+    ipcRenderer.on('app:openExternalFile', listener)
+    return () => ipcRenderer.removeListener('app:openExternalFile', listener)
+  },
   getFileInfo: (path: string): Promise<FileInfo> => ipcRenderer.invoke('file:getInfo', path),
   getPathForFile: async (file: File): Promise<string> =>
     ipcRenderer.invoke('file:authorizeDrop', webUtils.getPathForFile(file)),

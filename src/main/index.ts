@@ -1,9 +1,9 @@
 import { app, shell, BrowserWindow, dialog, ipcMain, protocol } from 'electron'
 import type { OpenDialogOptions, WebContents } from 'electron'
-import { createReadStream } from 'node:fs'
+import { createReadStream, existsSync, statSync } from 'node:fs'
 import { open, readFile, realpath, stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
-import { extname, isAbsolute, join, resolve } from 'node:path'
+import { basename, extname, isAbsolute, join, resolve } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { detectFile, getFileErrorMessage } from './detect'
@@ -35,6 +35,10 @@ import { openDiskImageFile } from './diskImage'
 import { openCadFile } from './cad'
 import { openScientificFile } from './scientific'
 import { openLegacyFormatFile } from './legacyFormats'
+import { readFolderChildren, resolvePathInsideRoot } from './folder'
+import { AppLogger } from './logger'
+import { assertSafeForDefaultOpen } from './safeOpen'
+import { AppStore } from './store'
 import {
   analyzeFileEntropy,
   computeFileHashes,
@@ -44,6 +48,7 @@ import {
   searchFileBytes
 } from './analysis'
 import type {
+  AppSettings,
   CadDocument,
   ComponentDownloadProgress,
   ConversionProgress,
@@ -55,14 +60,18 @@ import type {
   FileHashesResult,
   FileInfo,
   FileSearchResult,
+  FolderInfo,
+  FolderListing,
   DatabaseDocument,
   DatabasePage,
   GISDocument,
   HashProgress,
   LegacyDocument,
+  MemoryStats,
   ModelReadProgress,
   OptionalComponentStatus,
   OfficePreview,
+  RecentEntry,
   ScientificDocument,
   StringsExtractionResult,
   ToolStatusSummary
@@ -85,6 +94,7 @@ const rawImageExtensions = new Set([
   'srw'
 ])
 const authorizedFiles = new Set<string>()
+const authorizedFolders = new Set<string>()
 const mediaRegistry = new MediaRegistry()
 const activeConversions = new Map<
   string,
@@ -100,8 +110,70 @@ const activeHashJobs = new Map<
 >()
 let conversionCache: ConversionCache | null = null
 let componentManager: ComponentManager | null = null
+let appStore: AppStore | null = null
+let appLogger: AppLogger | null = null
+let mainWindow: BrowserWindow | null = null
+let rendererReady = false
+const pendingExternalFiles: string[] = []
 let cacheShutdownStarted = false
 let cacheShutdownComplete = false
+
+if (process.env.TEST_USER_DATA_DIR) {
+  app.setPath('userData', process.env.TEST_USER_DATA_DIR)
+}
+
+function getAppLogger(): AppLogger {
+  if (!appLogger) {
+    appLogger = new AppLogger(join(app.getPath('userData'), 'logs'))
+  }
+  return appLogger
+}
+
+function getAppStore(): AppStore {
+  if (!appStore) {
+    const storeDirectory =
+      process.env.NODE_ENV === 'test' && !process.env.TEST_USER_DATA_DIR
+        ? join(app.getPath('temp'), 'EveryFileTypeOpen', 'test-store')
+        : app.getPath('userData')
+    appStore = new AppStore(storeDirectory)
+  }
+  return appStore
+}
+
+function extractFilePathsFromArgv(argv: string[]): string[] {
+  let appPath: string
+  try {
+    appPath = resolve(app.getAppPath())
+  } catch {
+    appPath = ''
+  }
+  const exePath = resolve(process.execPath)
+  const mainScript = resolve(join(__dirname, '../main/index.js'))
+  const results: string[] = []
+  for (const arg of argv.slice(1)) {
+    if (!arg || arg.startsWith('-') || arg === '.') continue
+    try {
+      const candidate = resolve(arg)
+      if (candidate === appPath || candidate === exePath || candidate === mainScript) continue
+      if (existsSync(candidate) && statSync(candidate).isFile()) {
+        results.push(candidate)
+      }
+    } catch {
+      // Geçersiz argüman yoksayılır
+    }
+  }
+  return results
+}
+
+process.on('uncaughtException', (error) => {
+  console.error('Yakalanmamış hata:', error)
+  void getAppLogger().logError('uncaughtException', error)
+})
+
+process.on('unhandledRejection', (reason) => {
+  console.error('Yakalanmamış Promise reddi:', reason)
+  void getAppLogger().logError('unhandledRejection', reason)
+})
 
 const mediaMimeTypes: Record<string, string> = {
   aac: 'audio/aac',
@@ -165,7 +237,40 @@ async function getSelectedFileInfo(path: string): Promise<FileInfo> {
     info.mediaUrl = `app-file://${token}/media`
     info.mimeType = mediaMimeTypes[extension] ?? mimeType
   }
+  await getAppStore().addRecent(canonicalPath, 'file')
   return info
+}
+
+async function authorizeFolderPath(path: unknown): Promise<FolderInfo> {
+  if (typeof path !== 'string' || path.length === 0 || !isAbsolute(path)) {
+    throw new TypeError('Klasör yolu geçersiz.')
+  }
+  const canonicalPath = await realpath(path)
+  const info = await stat(canonicalPath)
+  if (!info.isDirectory()) throw new TypeError('Seçilen yol bir klasör değil.')
+  authorizedFolders.add(canonicalPath)
+  await getAppStore().addRecent(canonicalPath, 'folder')
+  return { path: canonicalPath, name: basename(canonicalPath) || canonicalPath }
+}
+
+function requireAuthorizedFolder(path: unknown): string {
+  if (typeof path !== 'string' || !authorizedFolders.has(resolve(path))) {
+    throw new Error('Klasöre erişim için önce Klasör Aç kullanın.')
+  }
+  return resolve(path)
+}
+
+async function dispatchExternalFile(rawPath: string): Promise<void> {
+  try {
+    const info = await getSelectedFileInfo(rawPath)
+    if (rendererReady && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('app:openExternalFile', info)
+    } else {
+      pendingExternalFiles.push(info.path)
+    }
+  } catch (error) {
+    void getAppLogger().logError('externalFileOpen', error)
+  }
 }
 
 async function handleMediaRequest(request: Request): Promise<Response> {
@@ -376,9 +481,9 @@ function reportComponentProgress(
 
 function createWindow(): void {
   // Create the browser window.
-  const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 670,
+  mainWindow = new BrowserWindow({
+    width: 1120,
+    height: 760,
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
@@ -388,8 +493,13 @@ function createWindow(): void {
     }
   })
 
+  mainWindow.on('closed', () => {
+    mainWindow = null
+    rendererReady = false
+  })
+
   mainWindow.on('ready-to-show', () => {
-    mainWindow.show()
+    mainWindow?.show()
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
@@ -406,548 +516,721 @@ function createWindow(): void {
   }
 }
 
+const skipSingleInstanceLock = process.env.SKIP_SINGLE_INSTANCE_LOCK === '1'
+const gotSingleInstanceLock = skipSingleInstanceLock ? true : app.requestSingleInstanceLock()
+
+if (!gotSingleInstanceLock) {
+  app.quit()
+} else {
+  app.on('second-instance', (_event, argv) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore()
+      mainWindow.focus()
+    }
+    for (const filePath of extractFilePathsFromArgv(argv)) {
+      void dispatchExternalFile(filePath)
+    }
+  })
+}
+
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
-app
-  .whenReady()
-  .then(() => {
-    protocol.handle('app-file', handleMediaRequest)
-    conversionCache = new ConversionCache(
-      join(app.getPath('temp'), 'EveryFileTypeOpen', 'conversion-cache')
-    )
-    const componentDirectory =
-      process.env.NODE_ENV === 'test'
-        ? join(app.getPath('temp'), 'EveryFileTypeOpen', 'test-components')
-        : join(app.getPath('userData'), 'components')
-    componentManager = buildComponentManager(componentDirectory)
-
-    // Set app user model id for windows
-    electronApp.setAppUserModelId('com.electron')
-
-    // Default open or close DevTools by F12 in development
-    // and ignore CommandOrControl + R in production.
-    // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
-    app.on('browser-window-created', (_, window) => {
-      optimizer.watchWindowShortcuts(window)
-    })
-
-    ipcMain.handle('dialog:openFile', async () => {
-      const options: OpenDialogOptions = {
-        properties: ['openFile']
+if (gotSingleInstanceLock) {
+  app
+    .whenReady()
+    .then(() => {
+      for (const filePath of extractFilePathsFromArgv(process.argv)) {
+        pendingExternalFiles.push(filePath)
       }
-      const focusedWindow = BrowserWindow.getFocusedWindow()
-      const result = focusedWindow
-        ? await dialog.showOpenDialog(focusedWindow, options)
-        : await dialog.showOpenDialog(options)
+      protocol.handle('app-file', handleMediaRequest)
+      conversionCache = new ConversionCache(
+        join(app.getPath('temp'), 'EveryFileTypeOpen', 'conversion-cache')
+      )
+      const componentDirectory =
+        process.env.NODE_ENV === 'test'
+          ? join(app.getPath('temp'), 'EveryFileTypeOpen', 'test-components')
+          : join(app.getPath('userData'), 'components')
+      componentManager = buildComponentManager(componentDirectory)
 
-      if (result.canceled || result.filePaths.length === 0) {
-        return null
-      }
+      // Set app user model id for windows
+      electronApp.setAppUserModelId('com.electron')
 
-      return getSelectedFileInfo(result.filePaths[0])
-    })
-
-    ipcMain.handle('file:authorizeDrop', async (event, path: unknown) => {
-      if (!BrowserWindow.fromWebContents(event.sender)) {
-        throw new Error('Bu pencere dosya seçmeye yetkili değil.')
-      }
-      return authorizeFilePath(path)
-    })
-
-    ipcMain.handle('file:getInfo', async (_event, path: string) => {
-      if (typeof path !== 'string' || path.length === 0) {
-        throw new TypeError('Dosya yolu geçersiz.')
-      }
-      return getSelectedFileInfo(requireAuthorizedPath(path))
-    })
-
-    ipcMain.handle('file:read', async (_event, path: string, maxBytes: number) => {
-      if (typeof path !== 'string' || !Number.isInteger(maxBytes) || maxBytes < 0) {
-        throw new TypeError('Dosya yolu veya okunacak bayt sayısı geçersiz.')
-      }
-      if (maxBytes > MAX_FILE_BYTES) {
-        throw new RangeError('Dosya 512 MB okuma sınırını aşıyor.')
-      }
-
-      try {
-        const file = await open(requireAuthorizedPath(path), 'r')
-        try {
-          const buffer = Buffer.alloc(Math.min(maxBytes, MAX_FILE_BYTES))
-          const { bytesRead } = await file.read(buffer, 0, buffer.length, 0)
-          return new Uint8Array(buffer.subarray(0, bytesRead))
-        } finally {
-          await file.close()
-        }
-      } catch (error) {
-        throw new Error(getFileErrorMessage(error), { cause: error })
-      }
-    })
-
-    ipcMain.handle('file:readText', async (_event, path: string, maxBytes: number) => {
-      if (typeof path !== 'string' || !Number.isInteger(maxBytes) || maxBytes < 0) {
-        throw new TypeError('Dosya yolu veya okunacak bayt sayısı geçersiz.')
-      }
-
-      try {
-        const file = await open(requireAuthorizedPath(path), 'r')
-        try {
-          const buffer = Buffer.alloc(Math.min(maxBytes, 5 * 1024 * 1024))
-          const { bytesRead } = await file.read(buffer, 0, buffer.length, 0)
-          return decodeText(buffer.subarray(0, bytesRead)).text
-        } finally {
-          await file.close()
-        }
-      } catch (error) {
-        throw new Error(getFileErrorMessage(error), { cause: error })
-      }
-    })
-
-    ipcMain.handle('model:read', async (event, path: unknown, rawJobId: unknown) => {
-      const authorizedPath = requireAuthorizedPath(path)
-      const jobId = validateJobId(rawJobId)
-      requireApplicationWindow(event.sender)
-      return readModelFile(authorizedPath, (percent) => {
-        if (event.sender.isDestroyed()) return
-        const progress: ModelReadProgress = { jobId, percent }
-        event.sender.send('model:readProgress', progress)
+      // Default open or close DevTools by F12 in development
+      // and ignore CommandOrControl + R in production.
+      // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
+      app.on('browser-window-created', (_, window) => {
+        optimizer.watchWindowShortcuts(window)
       })
-    })
 
-    ipcMain.handle('model:readAsset', async (event, path: unknown, assetName: unknown) => {
-      requireApplicationWindow(event.sender)
-      return readModelAsset(requireAuthorizedPath(path), assetName)
-    })
+      ipcMain.handle('dialog:openFile', async () => {
+        const options: OpenDialogOptions = {
+          properties: ['openFile']
+        }
+        const focusedWindow = BrowserWindow.getFocusedWindow()
+        const result = focusedWindow
+          ? await dialog.showOpenDialog(focusedWindow, options)
+          : await dialog.showOpenDialog(options)
 
-    ipcMain.handle('database:open', async (event, path: unknown): Promise<DatabaseDocument> => {
-      requireApplicationWindow(event.sender)
-      const authorizedPath = requireAuthorizedPath(path)
-      const extension = extname(authorizedPath).slice(1).toLowerCase()
-      if (extension === 'parquet') return openParquetDatabase(authorizedPath)
-      if (['db', 'db3', 's3db', 'sl3', 'sqlite', 'sqlite3'].includes(extension)) {
-        return openSqliteDatabase(authorizedPath)
-      }
-      throw new TypeError('Desteklenen veritabanı biçimi değil.')
-    })
+        if (result.canceled || result.filePaths.length === 0) {
+          return null
+        }
 
-    ipcMain.handle(
-      'database:page',
-      async (
-        event,
-        path: unknown,
-        tableName: unknown,
-        page: unknown,
-        search: unknown
-      ): Promise<DatabasePage> => {
+        return getSelectedFileInfo(result.filePaths[0])
+      })
+
+      ipcMain.handle('dialog:openFiles', async (event): Promise<FileInfo[]> => {
+        requireApplicationWindow(event.sender)
+        const options: OpenDialogOptions = {
+          properties: ['openFile', 'multiSelections']
+        }
+        const focusedWindow = BrowserWindow.getFocusedWindow()
+        const result = focusedWindow
+          ? await dialog.showOpenDialog(focusedWindow, options)
+          : await dialog.showOpenDialog(options)
+
+        if (result.canceled || result.filePaths.length === 0) {
+          return []
+        }
+        return Promise.all(result.filePaths.map((filePath) => getSelectedFileInfo(filePath)))
+      })
+
+      ipcMain.handle('dialog:openFolder', async (event): Promise<FolderInfo | null> => {
+        requireApplicationWindow(event.sender)
+        const options: OpenDialogOptions = {
+          properties: ['openDirectory']
+        }
+        const focusedWindow = BrowserWindow.getFocusedWindow()
+        const result = focusedWindow
+          ? await dialog.showOpenDialog(focusedWindow, options)
+          : await dialog.showOpenDialog(options)
+
+        if (result.canceled || result.filePaths.length === 0) {
+          return null
+        }
+        return authorizeFolderPath(result.filePaths[0])
+      })
+
+      ipcMain.handle(
+        'folder:readDir',
+        async (event, rootPath: unknown, dirPath: unknown): Promise<FolderListing> => {
+          requireApplicationWindow(event.sender)
+          const authorizedRoot = requireAuthorizedFolder(rootPath)
+          if (typeof dirPath !== 'string' || !isAbsolute(dirPath)) {
+            throw new TypeError('Klasör yolu geçersiz.')
+          }
+          return readFolderChildren(authorizedRoot, dirPath)
+        }
+      )
+
+      ipcMain.handle(
+        'folder:openFile',
+        async (event, rootPath: unknown, filePath: unknown): Promise<FileInfo> => {
+          requireApplicationWindow(event.sender)
+          const authorizedRoot = requireAuthorizedFolder(rootPath)
+          if (typeof filePath !== 'string' || !isAbsolute(filePath)) {
+            throw new TypeError('Dosya yolu geçersiz.')
+          }
+          const safePath = await resolvePathInsideRoot(authorizedRoot, filePath)
+          return getSelectedFileInfo(safePath)
+        }
+      )
+
+      ipcMain.handle('recents:list', async (event): Promise<RecentEntry[]> => {
+        requireApplicationWindow(event.sender)
+        return getAppStore().getRecents()
+      })
+
+      ipcMain.handle(
+        'recents:open',
+        async (event, path: unknown, kind: unknown): Promise<FileInfo | FolderInfo> => {
+          requireApplicationWindow(event.sender)
+          if (typeof path !== 'string' || (kind !== 'file' && kind !== 'folder')) {
+            throw new TypeError('Geçmiş öğesi geçersiz.')
+          }
+          return kind === 'folder' ? authorizeFolderPath(path) : getSelectedFileInfo(path)
+        }
+      )
+
+      ipcMain.handle('recents:remove', async (event, path: unknown): Promise<RecentEntry[]> => {
+        requireApplicationWindow(event.sender)
+        if (typeof path !== 'string') throw new TypeError('Geçmiş yolu geçersiz.')
+        return getAppStore().removeRecent(path)
+      })
+
+      ipcMain.handle('recents:clear', async (event): Promise<RecentEntry[]> => {
+        requireApplicationWindow(event.sender)
+        return getAppStore().clearRecents()
+      })
+
+      ipcMain.handle('settings:get', async (event): Promise<AppSettings> => {
+        requireApplicationWindow(event.sender)
+        return getAppStore().getSettings()
+      })
+
+      ipcMain.handle('settings:update', async (event, patch: unknown): Promise<AppSettings> => {
+        requireApplicationWindow(event.sender)
+        if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) {
+          throw new TypeError('Ayar güncellemesi geçersiz.')
+        }
+        return getAppStore().updateSettings(patch as Partial<AppSettings>)
+      })
+
+      ipcMain.handle('shell:showInFolder', async (event, path: unknown): Promise<void> => {
         requireApplicationWindow(event.sender)
         const authorizedPath = requireAuthorizedPath(path)
-        if (
-          !['db', 'db3', 's3db', 'sl3', 'sqlite', 'sqlite3'].includes(
-            extname(authorizedPath).slice(1).toLowerCase()
-          )
-        ) {
-          throw new TypeError('Sayfalı satır okuma yalnızca SQLite için desteklenir.')
-        }
-        return readSqliteDatabasePage(authorizedPath, tableName, page, search)
-      }
-    )
+        shell.showItemInFolder(authorizedPath)
+      })
 
-    ipcMain.handle('gis:open', async (event, path: unknown): Promise<GISDocument> => {
-      requireApplicationWindow(event.sender)
-      const authorizedPath = requireAuthorizedPath(path)
-      return openGISFile(authorizedPath)
-    })
-
-    ipcMain.handle('executable:open', async (event, path: unknown): Promise<ExecutableDocument> => {
-      requireApplicationWindow(event.sender)
-      const authorizedPath = requireAuthorizedPath(path)
-      return parseExecutableFile(authorizedPath)
-    })
-
-    ipcMain.handle('diskImage:open', async (event, path: unknown): Promise<DiskImageDocument> => {
-      requireApplicationWindow(event.sender)
-      const authorizedPath = requireAuthorizedPath(path)
-      return openDiskImageFile(authorizedPath, requireToolPath('7z', getToolRuntime()))
-    })
-
-    ipcMain.handle('cad:open', async (event, path: unknown): Promise<CadDocument> => {
-      requireApplicationWindow(event.sender)
-      const authorizedPath = requireAuthorizedPath(path)
-      return openCadFile(authorizedPath, resolveToolPath('exiftool', getToolRuntime()))
-    })
-
-    ipcMain.handle('scientific:open', async (event, path: unknown): Promise<ScientificDocument> => {
-      requireApplicationWindow(event.sender)
-      const authorizedPath = requireAuthorizedPath(path)
-      return openScientificFile(authorizedPath)
-    })
-
-    ipcMain.handle('legacy:open', async (event, path: unknown): Promise<LegacyDocument> => {
-      requireApplicationWindow(event.sender)
-      const authorizedPath = requireAuthorizedPath(path)
-      return openLegacyFormatFile(authorizedPath)
-    })
-
-    ipcMain.handle(
-      'analysis:readChunk',
-      async (event, path: unknown, offset: unknown, length: unknown): Promise<FileChunkResult> => {
+      ipcMain.handle('shell:openWithDefault', async (event, path: unknown): Promise<void> => {
         requireApplicationWindow(event.sender)
         const authorizedPath = requireAuthorizedPath(path)
-        if (typeof offset !== 'number' || typeof length !== 'number') {
-          throw new TypeError('Geçersiz okuma parametreleri.')
-        }
-        return readFileChunk(authorizedPath, offset, length)
-      }
-    )
+        await assertSafeForDefaultOpen(authorizedPath)
+        const openError = await shell.openPath(authorizedPath)
+        if (openError) throw new Error(openError)
+      })
 
-    ipcMain.handle(
-      'analysis:search',
-      async (
-        event,
-        path: unknown,
-        query: unknown,
-        mode: unknown,
-        startOffset: unknown
-      ): Promise<FileSearchResult> => {
+      ipcMain.handle('app:consumeInitialFiles', async (event): Promise<FileInfo[]> => {
         requireApplicationWindow(event.sender)
-        const authorizedPath = requireAuthorizedPath(path)
-        if (
-          typeof query !== 'string' ||
-          (mode !== 'hex' && mode !== 'text') ||
-          typeof startOffset !== 'number'
-        ) {
-          throw new TypeError('Arama parametreleri geçersiz.')
+        rendererReady = true
+        const paths = pendingExternalFiles.splice(0, pendingExternalFiles.length)
+        const infos: FileInfo[] = []
+        for (const filePath of paths) {
+          try {
+            infos.push(await getSelectedFileInfo(filePath))
+          } catch (error) {
+            void getAppLogger().logError('initialCliOpen', error)
+          }
         }
-        return searchFileBytes(authorizedPath, query, mode, startOffset)
-      }
-    )
+        return infos
+      })
 
-    ipcMain.handle(
-      'analysis:strings',
-      async (event, path: unknown, minLength: unknown): Promise<StringsExtractionResult> => {
+      ipcMain.handle('app:memoryUsage', async (event): Promise<MemoryStats> => {
         requireApplicationWindow(event.sender)
-        const authorizedPath = requireAuthorizedPath(path)
-        const normalizedMin = minLength === undefined ? 5 : minLength
-        if (typeof normalizedMin !== 'number') {
-          throw new TypeError('En az metin uzunluğu geçersiz.')
-        }
-        return extractFileStrings(authorizedPath, { minLength: normalizedMin })
-      }
-    )
-
-    ipcMain.handle(
-      'analysis:entropy',
-      async (event, path: unknown): Promise<EntropyAnalysisResult> => {
-        requireApplicationWindow(event.sender)
-        const authorizedPath = requireAuthorizedPath(path)
-        return analyzeFileEntropy(authorizedPath)
-      }
-    )
-
-    ipcMain.handle('analysis:info', async (event, path: unknown): Promise<FileAnalysisMeta> => {
-      requireApplicationWindow(event.sender)
-      const authorizedPath = requireAuthorizedPath(path)
-      return getFileAnalysisInfo(authorizedPath)
-    })
-
-    ipcMain.handle(
-      'analysis:hashes',
-      async (event, path: unknown, rawJobId: unknown): Promise<FileHashesResult> => {
-        requireApplicationWindow(event.sender)
-        const authorizedPath = requireAuthorizedPath(path)
-        const jobId = validateJobId(rawJobId)
-        if (activeHashJobs.has(jobId)) {
-          throw new Error('Bu hash işlem kimliği zaten kullanımda.')
-        }
-        let finish = (): void => undefined
-        const finished = new Promise<void>((resolveFinished) => {
-          finish = resolveFinished
-        })
-        const job = { controller: new AbortController(), sender: event.sender, finished, finish }
-        activeHashJobs.set(jobId, job)
-        try {
-          return await computeFileHashes(
-            authorizedPath,
-            (percent) => {
-              if (event.sender.isDestroyed()) return
-              const update: HashProgress = { jobId, percent }
-              event.sender.send('analysis:hashProgress', update)
-            },
-            job.controller.signal
-          )
-        } finally {
-          activeHashJobs.delete(jobId)
-          job.finish()
-        }
-      }
-    )
-
-    ipcMain.handle('analysis:cancelHash', async (event, rawJobId: unknown) => {
-      const jobId = validateJobId(rawJobId)
-      const job = activeHashJobs.get(jobId)
-      if (job && job.sender.id === event.sender.id) job.controller.abort()
-    })
-
-    ipcMain.handle('archive:list', async (_event, path: unknown) => {
-      const authorizedPath = requireAuthorizedPath(path)
-      const fileInfo = await stat(authorizedPath)
-      if (fileInfo.size > 512 * 1024 * 1024) {
-        throw new RangeError('Arşiv 512 MB listeleme sınırını aşıyor.')
-      }
-      const name = authorizedPath.toLowerCase()
-      const extension = name.endsWith('.tar.gz')
-        ? 'tar.gz'
-        : extname(authorizedPath).slice(1).toLowerCase()
-      return listArchiveEntries(authorizedPath, extension)
-    })
-
-    ipcMain.handle('ebook:open', async (_event, path: unknown) => {
-      const authorizedPath = requireAuthorizedPath(path)
-      return openEbookFile(authorizedPath, getConversionCache())
-    })
-
-    ipcMain.handle(
-      'office:open',
-      async (event, path: unknown, rawJobId: unknown): Promise<OfficePreview> => {
-        const authorizedPath = requireAuthorizedPath(path)
-        const jobId = validateJobId(rawJobId)
-        const job = startConversion(event.sender, jobId)
-        try {
-          return await openOfficeFile(authorizedPath, {
-            components: getComponentManager(),
-            cache: getConversionCache(),
-            signal: job.controller.signal,
-            onProgress: (percent) => reportConversionProgress(event.sender, jobId, percent)
-          })
-        } finally {
-          activeConversions.delete(jobId)
-          job.finish()
-        }
-      }
-    )
-
-    ipcMain.handle('components:list', async (event): Promise<OptionalComponentStatus[]> => {
-      requireApplicationWindow(event.sender)
-      return getComponentManager().getStatuses()
-    })
-
-    ipcMain.handle('components:install', async (event, rawId: unknown, rawJobId: unknown) => {
-      const componentId = validateComponentId(rawId)
-      const jobId = validateJobId(rawJobId)
-      const job = startComponentDownload(event.sender, jobId)
-      try {
-        return await getComponentManager().install(componentId, job.controller.signal, (progress) =>
-          reportComponentProgress(event.sender, jobId, progress)
-        )
-      } finally {
-        activeComponentDownloads.delete(jobId)
-        job.finish()
-      }
-    })
-
-    ipcMain.handle('components:cancel', async (event, rawJobId: unknown) => {
-      const jobId = validateJobId(rawJobId)
-      const job = activeComponentDownloads.get(jobId)
-      if (job && job.sender.id === event.sender.id) job.controller.abort()
-    })
-
-    ipcMain.handle('components:remove', async (event, rawId: unknown) => {
-      requireApplicationWindow(event.sender)
-      await getComponentManager().remove(validateComponentId(rawId))
-    })
-
-    ipcMain.handle(
-      'archive:readComicPage',
-      async (_event, path: unknown, rawPageIndex: unknown) => {
-        const authorizedPath = requireAuthorizedPath(path)
-        const extension = extname(authorizedPath).slice(1).toLowerCase()
-        if (extension !== 'cbz' && extension !== 'cbr') {
-          throw new TypeError('Yalnızca CBZ/CBR çizgi roman arşivleri okunabilir.')
-        }
-        if (
-          typeof rawPageIndex !== 'number' ||
-          !Number.isSafeInteger(rawPageIndex) ||
-          rawPageIndex < 0 ||
-          rawPageIndex >= 10_000
-        ) {
-          throw new TypeError('Çizgi roman sayfa numarası geçersiz.')
-        }
-        return readComicPage(
-          authorizedPath,
-          extension === 'cbz' ? 'zip' : 'rar',
-          rawPageIndex,
-          requireToolPath('7z', getToolRuntime())
-        )
-      }
-    )
-
-    ipcMain.handle('tools:status', async (): Promise<ToolStatusSummary[]> => {
-      const toolIds = ['ffmpeg', 'ffprobe', 'exiftool', '7z', 'magick'] as const
-      const runtime = await getToolRuntimeAsync()
-      const statuses = await Promise.all(toolIds.map((id) => getToolStatus(id, runtime)))
-      return statuses.map(({ id, name, installed, version, error }) => ({
-        id,
-        name,
-        installed,
-        version,
-        ...(error ? { error } : {})
-      }))
-    })
-
-    ipcMain.handle('media:probe', async (_event, path: unknown) => {
-      const authorizedPath = requireAuthorizedPath(path)
-      const ffprobePath = requireToolPath('ffprobe', getToolRuntime())
-      return probeMediaFile(authorizedPath, ffprobePath)
-    })
-
-    ipcMain.handle('metadata:read', async (_event, path: unknown) => {
-      const authorizedPath = requireAuthorizedPath(path)
-      const exifToolPath = requireToolPath('exiftool', getToolRuntime())
-      return readFileMetadata(authorizedPath, exifToolPath)
-    })
-
-    ipcMain.handle('conversion:media', async (event, path: unknown, rawJobId: unknown) => {
-      const authorizedPath = requireAuthorizedPath(path)
-      const jobId = validateJobId(rawJobId)
-      const job = startConversion(event.sender, jobId)
-      try {
-        const converted = await convertMediaFile(authorizedPath, {
-          cache: getConversionCache(),
-          binaryPath: requireToolPath('ffmpeg', getToolRuntime()),
-          ffprobePath: resolveToolPath('ffprobe', getToolRuntime()) ?? undefined,
-          signal: job.controller.signal,
-          onProgress: (percent) => reportConversionProgress(event.sender, jobId, percent)
-        })
-        const { token } = mediaRegistry.authorize(converted.path)
+        const usage = process.memoryUsage()
         return {
-          mediaUrl: `app-file://${token}/media`,
-          outputFormat: converted.outputFormat
+          rss: usage.rss,
+          heapTotal: usage.heapTotal,
+          heapUsed: usage.heapUsed,
+          external: usage.external
         }
-      } finally {
-        activeConversions.delete(jobId)
-        job.finish()
-      }
-    })
+      })
 
-    ipcMain.handle(
-      'conversion:image',
-      async (event, path: unknown, rawPageIndex: unknown, rawJobId: unknown) => {
+      ipcMain.handle('file:authorizeDrop', async (event, path: unknown) => {
+        if (!BrowserWindow.fromWebContents(event.sender)) {
+          throw new Error('Bu pencere dosya seçmeye yetkili değil.')
+        }
+        return authorizeFilePath(path)
+      })
+
+      ipcMain.handle('file:getInfo', async (_event, path: string) => {
+        if (typeof path !== 'string' || path.length === 0) {
+          throw new TypeError('Dosya yolu geçersiz.')
+        }
+        return getSelectedFileInfo(requireAuthorizedPath(path))
+      })
+
+      ipcMain.handle('file:read', async (_event, path: string, maxBytes: number) => {
+        if (typeof path !== 'string' || !Number.isInteger(maxBytes) || maxBytes < 0) {
+          throw new TypeError('Dosya yolu veya okunacak bayt sayısı geçersiz.')
+        }
+        if (maxBytes > MAX_FILE_BYTES) {
+          throw new RangeError('Dosya 512 MB okuma sınırını aşıyor.')
+        }
+
+        try {
+          const file = await open(requireAuthorizedPath(path), 'r')
+          try {
+            const buffer = Buffer.alloc(Math.min(maxBytes, MAX_FILE_BYTES))
+            const { bytesRead } = await file.read(buffer, 0, buffer.length, 0)
+            return new Uint8Array(buffer.subarray(0, bytesRead))
+          } finally {
+            await file.close()
+          }
+        } catch (error) {
+          throw new Error(getFileErrorMessage(error), { cause: error })
+        }
+      })
+
+      ipcMain.handle('file:readText', async (_event, path: string, maxBytes: number) => {
+        if (typeof path !== 'string' || !Number.isInteger(maxBytes) || maxBytes < 0) {
+          throw new TypeError('Dosya yolu veya okunacak bayt sayısı geçersiz.')
+        }
+
+        try {
+          const file = await open(requireAuthorizedPath(path), 'r')
+          try {
+            const buffer = Buffer.alloc(Math.min(maxBytes, 5 * 1024 * 1024))
+            const { bytesRead } = await file.read(buffer, 0, buffer.length, 0)
+            return decodeText(buffer.subarray(0, bytesRead)).text
+          } finally {
+            await file.close()
+          }
+        } catch (error) {
+          throw new Error(getFileErrorMessage(error), { cause: error })
+        }
+      })
+
+      ipcMain.handle('model:read', async (event, path: unknown, rawJobId: unknown) => {
+        const authorizedPath = requireAuthorizedPath(path)
+        const jobId = validateJobId(rawJobId)
+        requireApplicationWindow(event.sender)
+        return readModelFile(authorizedPath, (percent) => {
+          if (event.sender.isDestroyed()) return
+          const progress: ModelReadProgress = { jobId, percent }
+          event.sender.send('model:readProgress', progress)
+        })
+      })
+
+      ipcMain.handle('model:readAsset', async (event, path: unknown, assetName: unknown) => {
+        requireApplicationWindow(event.sender)
+        return readModelAsset(requireAuthorizedPath(path), assetName)
+      })
+
+      ipcMain.handle('database:open', async (event, path: unknown): Promise<DatabaseDocument> => {
+        requireApplicationWindow(event.sender)
         const authorizedPath = requireAuthorizedPath(path)
         const extension = extname(authorizedPath).slice(1).toLowerCase()
-        if (!imageMagickExtensions.has(extension) && !convertibleImageExtensions.has(extension)) {
-          throw new TypeError('Bu görsel biçimi için dönüştürme desteklenmiyor.')
+        if (extension === 'parquet') return openParquetDatabase(authorizedPath)
+        if (['db', 'db3', 's3db', 'sl3', 'sqlite', 'sqlite3'].includes(extension)) {
+          return openSqliteDatabase(authorizedPath)
         }
-        if (
-          typeof rawPageIndex !== 'number' ||
-          !Number.isSafeInteger(rawPageIndex) ||
-          rawPageIndex < 0 ||
-          rawPageIndex >= 100
-        ) {
-          throw new TypeError('Görsel sayfa numarası geçersiz.')
+        throw new TypeError('Desteklenen veritabanı biçimi değil.')
+      })
+
+      ipcMain.handle(
+        'database:page',
+        async (
+          event,
+          path: unknown,
+          tableName: unknown,
+          page: unknown,
+          search: unknown
+        ): Promise<DatabasePage> => {
+          requireApplicationWindow(event.sender)
+          const authorizedPath = requireAuthorizedPath(path)
+          if (
+            !['db', 'db3', 's3db', 'sl3', 'sqlite', 'sqlite3'].includes(
+              extname(authorizedPath).slice(1).toLowerCase()
+            )
+          ) {
+            throw new TypeError('Sayfalı satır okuma yalnızca SQLite için desteklenir.')
+          }
+          return readSqliteDatabasePage(authorizedPath, tableName, page, search)
         }
-        const pageIndex = rawPageIndex
-        const jobId = validateJobId(rawJobId)
-        const job = startConversion(event.sender, jobId)
-        try {
-          reportConversionProgress(event.sender, jobId, 0)
-          if (rawImageExtensions.has(extension) && pageIndex === 0) {
-            const preview = await extractRawEmbeddedPreview(
+      )
+
+      ipcMain.handle('gis:open', async (event, path: unknown): Promise<GISDocument> => {
+        requireApplicationWindow(event.sender)
+        const authorizedPath = requireAuthorizedPath(path)
+        return openGISFile(authorizedPath)
+      })
+
+      ipcMain.handle(
+        'executable:open',
+        async (event, path: unknown): Promise<ExecutableDocument> => {
+          requireApplicationWindow(event.sender)
+          const authorizedPath = requireAuthorizedPath(path)
+          return parseExecutableFile(authorizedPath)
+        }
+      )
+
+      ipcMain.handle('diskImage:open', async (event, path: unknown): Promise<DiskImageDocument> => {
+        requireApplicationWindow(event.sender)
+        const authorizedPath = requireAuthorizedPath(path)
+        return openDiskImageFile(authorizedPath, requireToolPath('7z', getToolRuntime()))
+      })
+
+      ipcMain.handle('cad:open', async (event, path: unknown): Promise<CadDocument> => {
+        requireApplicationWindow(event.sender)
+        const authorizedPath = requireAuthorizedPath(path)
+        return openCadFile(authorizedPath, resolveToolPath('exiftool', getToolRuntime()))
+      })
+
+      ipcMain.handle(
+        'scientific:open',
+        async (event, path: unknown): Promise<ScientificDocument> => {
+          requireApplicationWindow(event.sender)
+          const authorizedPath = requireAuthorizedPath(path)
+          return openScientificFile(authorizedPath)
+        }
+      )
+
+      ipcMain.handle('legacy:open', async (event, path: unknown): Promise<LegacyDocument> => {
+        requireApplicationWindow(event.sender)
+        const authorizedPath = requireAuthorizedPath(path)
+        return openLegacyFormatFile(authorizedPath)
+      })
+
+      ipcMain.handle(
+        'analysis:readChunk',
+        async (
+          event,
+          path: unknown,
+          offset: unknown,
+          length: unknown
+        ): Promise<FileChunkResult> => {
+          requireApplicationWindow(event.sender)
+          const authorizedPath = requireAuthorizedPath(path)
+          if (typeof offset !== 'number' || typeof length !== 'number') {
+            throw new TypeError('Geçersiz okuma parametreleri.')
+          }
+          return readFileChunk(authorizedPath, offset, length)
+        }
+      )
+
+      ipcMain.handle(
+        'analysis:search',
+        async (
+          event,
+          path: unknown,
+          query: unknown,
+          mode: unknown,
+          startOffset: unknown
+        ): Promise<FileSearchResult> => {
+          requireApplicationWindow(event.sender)
+          const authorizedPath = requireAuthorizedPath(path)
+          if (
+            typeof query !== 'string' ||
+            (mode !== 'hex' && mode !== 'text') ||
+            typeof startOffset !== 'number'
+          ) {
+            throw new TypeError('Arama parametreleri geçersiz.')
+          }
+          return searchFileBytes(authorizedPath, query, mode, startOffset)
+        }
+      )
+
+      ipcMain.handle(
+        'analysis:strings',
+        async (event, path: unknown, minLength: unknown): Promise<StringsExtractionResult> => {
+          requireApplicationWindow(event.sender)
+          const authorizedPath = requireAuthorizedPath(path)
+          const normalizedMin = minLength === undefined ? 5 : minLength
+          if (typeof normalizedMin !== 'number') {
+            throw new TypeError('En az metin uzunluğu geçersiz.')
+          }
+          return extractFileStrings(authorizedPath, { minLength: normalizedMin })
+        }
+      )
+
+      ipcMain.handle(
+        'analysis:entropy',
+        async (event, path: unknown): Promise<EntropyAnalysisResult> => {
+          requireApplicationWindow(event.sender)
+          const authorizedPath = requireAuthorizedPath(path)
+          return analyzeFileEntropy(authorizedPath)
+        }
+      )
+
+      ipcMain.handle('analysis:info', async (event, path: unknown): Promise<FileAnalysisMeta> => {
+        requireApplicationWindow(event.sender)
+        const authorizedPath = requireAuthorizedPath(path)
+        return getFileAnalysisInfo(authorizedPath)
+      })
+
+      ipcMain.handle(
+        'analysis:hashes',
+        async (event, path: unknown, rawJobId: unknown): Promise<FileHashesResult> => {
+          requireApplicationWindow(event.sender)
+          const authorizedPath = requireAuthorizedPath(path)
+          const jobId = validateJobId(rawJobId)
+          if (activeHashJobs.has(jobId)) {
+            throw new Error('Bu hash işlem kimliği zaten kullanımda.')
+          }
+          let finish = (): void => undefined
+          const finished = new Promise<void>((resolveFinished) => {
+            finish = resolveFinished
+          })
+          const job = { controller: new AbortController(), sender: event.sender, finished, finish }
+          activeHashJobs.set(jobId, job)
+          try {
+            return await computeFileHashes(
               authorizedPath,
-              requireToolPath('exiftool', getToolRuntime()),
+              (percent) => {
+                if (event.sender.isDestroyed()) return
+                const update: HashProgress = { jobId, percent }
+                event.sender.send('analysis:hashProgress', update)
+              },
               job.controller.signal
             )
-            if (preview) {
-              reportConversionProgress(event.sender, jobId, 100)
-              return {
-                content: preview.content,
-                pageCount: 1,
-                pageIndex: 0,
-                mimeType: 'image/jpeg' as const,
-                previewSource: 'embedded' as const
-              }
-            }
+          } finally {
+            activeHashJobs.delete(jobId)
+            job.finish()
           }
+        }
+      )
 
-          const runtime = await getToolRuntimeAsync()
-          if (resolveToolPath('magick', runtime) && imageMagickExtensions.has(extension)) {
-            try {
-              const converted = await convertImageMagickFile(authorizedPath, pageIndex, {
-                cache: getConversionCache(),
-                runtime,
-                signal: job.controller.signal
-              })
-              const info = await stat(converted.path)
-              if (info.size > MAX_CONVERTED_IMAGE_BYTES) {
-                throw new RangeError('Dönüştürülen görsel 100 MB renderer sınırını aşıyor.')
-              }
-              const content = new Uint8Array(await readFile(converted.path))
-              reportConversionProgress(event.sender, jobId, 100)
-              return {
-                content,
-                pageCount: converted.pageCount,
-                pageIndex: converted.pageIndex,
-                mimeType: 'image/png' as const,
-                previewSource: 'imagemagick' as const
-              }
-            } catch (error) {
-              if (rawImageExtensions.has(extension)) {
-                throw new Error(
-                  'Bu RAW formatı için gömülü JPEG önizlemesi bulunamadı ve ImageMagick bu dosyayı çözemedi.',
-                  { cause: error }
-                )
-              }
-              throw error
-            }
-          }
+      ipcMain.handle('analysis:cancelHash', async (event, rawJobId: unknown) => {
+        const jobId = validateJobId(rawJobId)
+        const job = activeHashJobs.get(jobId)
+        if (job && job.sender.id === event.sender.id) job.controller.abort()
+      })
 
-          if (rawImageExtensions.has(extension)) {
-            throw new Error(
-              'Bu RAW formatı için önizleme bulunamadı; Hex görünümü ve metadata kullanılabilir.'
-            )
+      ipcMain.handle('archive:list', async (_event, path: unknown) => {
+        const authorizedPath = requireAuthorizedPath(path)
+        const fileInfo = await stat(authorizedPath)
+        if (fileInfo.size > 512 * 1024 * 1024) {
+          throw new RangeError('Arşiv 512 MB listeleme sınırını aşıyor.')
+        }
+        const name = authorizedPath.toLowerCase()
+        const extension = name.endsWith('.tar.gz')
+          ? 'tar.gz'
+          : extname(authorizedPath).slice(1).toLowerCase()
+        return listArchiveEntries(authorizedPath, extension)
+      })
+
+      ipcMain.handle('ebook:open', async (_event, path: unknown) => {
+        const authorizedPath = requireAuthorizedPath(path)
+        return openEbookFile(authorizedPath, getConversionCache())
+      })
+
+      ipcMain.handle(
+        'office:open',
+        async (event, path: unknown, rawJobId: unknown): Promise<OfficePreview> => {
+          const authorizedPath = requireAuthorizedPath(path)
+          const jobId = validateJobId(rawJobId)
+          const job = startConversion(event.sender, jobId)
+          try {
+            return await openOfficeFile(authorizedPath, {
+              components: getComponentManager(),
+              cache: getConversionCache(),
+              signal: job.controller.signal,
+              onProgress: (percent) => reportConversionProgress(event.sender, jobId, percent)
+            })
+          } finally {
+            activeConversions.delete(jobId)
+            job.finish()
           }
-          if (!convertibleImageExtensions.has(extension)) {
-            throw new Error('Bu görsel biçimini açmak için ImageMagick bulunamadı.')
+        }
+      )
+
+      ipcMain.handle('components:list', async (event): Promise<OptionalComponentStatus[]> => {
+        requireApplicationWindow(event.sender)
+        return getComponentManager().getStatuses()
+      })
+
+      ipcMain.handle('components:install', async (event, rawId: unknown, rawJobId: unknown) => {
+        const componentId = validateComponentId(rawId)
+        const jobId = validateJobId(rawJobId)
+        const job = startComponentDownload(event.sender, jobId)
+        try {
+          return await getComponentManager().install(
+            componentId,
+            job.controller.signal,
+            (progress) => reportComponentProgress(event.sender, jobId, progress)
+          )
+        } finally {
+          activeComponentDownloads.delete(jobId)
+          job.finish()
+        }
+      })
+
+      ipcMain.handle('components:cancel', async (event, rawJobId: unknown) => {
+        const jobId = validateJobId(rawJobId)
+        const job = activeComponentDownloads.get(jobId)
+        if (job && job.sender.id === event.sender.id) job.controller.abort()
+      })
+
+      ipcMain.handle('components:remove', async (event, rawId: unknown) => {
+        requireApplicationWindow(event.sender)
+        await getComponentManager().remove(validateComponentId(rawId))
+      })
+
+      ipcMain.handle(
+        'archive:readComicPage',
+        async (_event, path: unknown, rawPageIndex: unknown) => {
+          const authorizedPath = requireAuthorizedPath(path)
+          const extension = extname(authorizedPath).slice(1).toLowerCase()
+          if (extension !== 'cbz' && extension !== 'cbr') {
+            throw new TypeError('Yalnızca CBZ/CBR çizgi roman arşivleri okunabilir.')
           }
-          if (pageIndex > 0)
-            throw new RangeError('FFmpeg dönüşümünde sayfa gezinme desteklenmiyor.')
-          const converted = await convertImageFile(authorizedPath, {
+          if (
+            typeof rawPageIndex !== 'number' ||
+            !Number.isSafeInteger(rawPageIndex) ||
+            rawPageIndex < 0 ||
+            rawPageIndex >= 10_000
+          ) {
+            throw new TypeError('Çizgi roman sayfa numarası geçersiz.')
+          }
+          return readComicPage(
+            authorizedPath,
+            extension === 'cbz' ? 'zip' : 'rar',
+            rawPageIndex,
+            requireToolPath('7z', getToolRuntime())
+          )
+        }
+      )
+
+      ipcMain.handle('tools:status', async (): Promise<ToolStatusSummary[]> => {
+        const toolIds = ['ffmpeg', 'ffprobe', 'exiftool', '7z', 'magick'] as const
+        const runtime = await getToolRuntimeAsync()
+        const statuses = await Promise.all(toolIds.map((id) => getToolStatus(id, runtime)))
+        return statuses.map(({ id, name, installed, version, error }) => ({
+          id,
+          name,
+          installed,
+          version,
+          ...(error ? { error } : {})
+        }))
+      })
+
+      ipcMain.handle('media:probe', async (_event, path: unknown) => {
+        const authorizedPath = requireAuthorizedPath(path)
+        const ffprobePath = requireToolPath('ffprobe', getToolRuntime())
+        return probeMediaFile(authorizedPath, ffprobePath)
+      })
+
+      ipcMain.handle('metadata:read', async (_event, path: unknown) => {
+        const authorizedPath = requireAuthorizedPath(path)
+        const exifToolPath = requireToolPath('exiftool', getToolRuntime())
+        return readFileMetadata(authorizedPath, exifToolPath)
+      })
+
+      ipcMain.handle('conversion:media', async (event, path: unknown, rawJobId: unknown) => {
+        const authorizedPath = requireAuthorizedPath(path)
+        const jobId = validateJobId(rawJobId)
+        const job = startConversion(event.sender, jobId)
+        try {
+          const converted = await convertMediaFile(authorizedPath, {
             cache: getConversionCache(),
-            binaryPath: requireToolPath('ffmpeg', runtime),
+            binaryPath: requireToolPath('ffmpeg', getToolRuntime()),
+            ffprobePath: resolveToolPath('ffprobe', getToolRuntime()) ?? undefined,
             signal: job.controller.signal,
             onProgress: (percent) => reportConversionProgress(event.sender, jobId, percent)
           })
-          const info = await stat(converted.path)
-          if (info.size > MAX_CONVERTED_IMAGE_BYTES) {
-            throw new RangeError('Dönüştürülen görsel 100 MB renderer sınırını aşıyor.')
+          const { token } = mediaRegistry.authorize(converted.path)
+          return {
+            mediaUrl: `app-file://${token}/media`,
+            outputFormat: converted.outputFormat
           }
-          const content = new Uint8Array(await readFile(converted.path))
-          reportConversionProgress(event.sender, jobId, 100)
-          return { content, pageCount: 1, pageIndex: 0, mimeType: 'image/png' as const }
         } finally {
           activeConversions.delete(jobId)
           job.finish()
         }
-      }
-    )
+      })
 
-    ipcMain.handle('conversion:cancel', async (event, rawJobId: unknown) => {
-      const jobId = validateJobId(rawJobId)
-      const job = activeConversions.get(jobId)
-      if (job && job.sender.id === event.sender.id) job.controller.abort()
+      ipcMain.handle(
+        'conversion:image',
+        async (event, path: unknown, rawPageIndex: unknown, rawJobId: unknown) => {
+          const authorizedPath = requireAuthorizedPath(path)
+          const extension = extname(authorizedPath).slice(1).toLowerCase()
+          if (!imageMagickExtensions.has(extension) && !convertibleImageExtensions.has(extension)) {
+            throw new TypeError('Bu görsel biçimi için dönüştürme desteklenmiyor.')
+          }
+          if (
+            typeof rawPageIndex !== 'number' ||
+            !Number.isSafeInteger(rawPageIndex) ||
+            rawPageIndex < 0 ||
+            rawPageIndex >= 100
+          ) {
+            throw new TypeError('Görsel sayfa numarası geçersiz.')
+          }
+          const pageIndex = rawPageIndex
+          const jobId = validateJobId(rawJobId)
+          const job = startConversion(event.sender, jobId)
+          try {
+            reportConversionProgress(event.sender, jobId, 0)
+            if (rawImageExtensions.has(extension) && pageIndex === 0) {
+              const preview = await extractRawEmbeddedPreview(
+                authorizedPath,
+                requireToolPath('exiftool', getToolRuntime()),
+                job.controller.signal
+              )
+              if (preview) {
+                reportConversionProgress(event.sender, jobId, 100)
+                return {
+                  content: preview.content,
+                  pageCount: 1,
+                  pageIndex: 0,
+                  mimeType: 'image/jpeg' as const,
+                  previewSource: 'embedded' as const
+                }
+              }
+            }
+
+            const runtime = await getToolRuntimeAsync()
+            if (resolveToolPath('magick', runtime) && imageMagickExtensions.has(extension)) {
+              try {
+                const converted = await convertImageMagickFile(authorizedPath, pageIndex, {
+                  cache: getConversionCache(),
+                  runtime,
+                  signal: job.controller.signal
+                })
+                const info = await stat(converted.path)
+                if (info.size > MAX_CONVERTED_IMAGE_BYTES) {
+                  throw new RangeError('Dönüştürülen görsel 100 MB renderer sınırını aşıyor.')
+                }
+                const content = new Uint8Array(await readFile(converted.path))
+                reportConversionProgress(event.sender, jobId, 100)
+                return {
+                  content,
+                  pageCount: converted.pageCount,
+                  pageIndex: converted.pageIndex,
+                  mimeType: 'image/png' as const,
+                  previewSource: 'imagemagick' as const
+                }
+              } catch (error) {
+                if (rawImageExtensions.has(extension)) {
+                  throw new Error(
+                    'Bu RAW formatı için gömülü JPEG önizlemesi bulunamadı ve ImageMagick bu dosyayı çözemedi.',
+                    { cause: error }
+                  )
+                }
+                throw error
+              }
+            }
+
+            if (rawImageExtensions.has(extension)) {
+              throw new Error(
+                'Bu RAW formatı için önizleme bulunamadı; Hex görünümü ve metadata kullanılabilir.'
+              )
+            }
+            if (!convertibleImageExtensions.has(extension)) {
+              throw new Error('Bu görsel biçimini açmak için ImageMagick bulunamadı.')
+            }
+            if (pageIndex > 0)
+              throw new RangeError('FFmpeg dönüşümünde sayfa gezinme desteklenmiyor.')
+            const converted = await convertImageFile(authorizedPath, {
+              cache: getConversionCache(),
+              binaryPath: requireToolPath('ffmpeg', runtime),
+              signal: job.controller.signal,
+              onProgress: (percent) => reportConversionProgress(event.sender, jobId, percent)
+            })
+            const info = await stat(converted.path)
+            if (info.size > MAX_CONVERTED_IMAGE_BYTES) {
+              throw new RangeError('Dönüştürülen görsel 100 MB renderer sınırını aşıyor.')
+            }
+            const content = new Uint8Array(await readFile(converted.path))
+            reportConversionProgress(event.sender, jobId, 100)
+            return { content, pageCount: 1, pageIndex: 0, mimeType: 'image/png' as const }
+          } finally {
+            activeConversions.delete(jobId)
+            job.finish()
+          }
+        }
+      )
+
+      ipcMain.handle('conversion:cancel', async (event, rawJobId: unknown) => {
+        const jobId = validateJobId(rawJobId)
+        const job = activeConversions.get(jobId)
+        if (job && job.sender.id === event.sender.id) job.controller.abort()
+      })
+
+      createWindow()
+
+      app.on('activate', function () {
+        // On macOS it's common to re-create a window in the app when the
+        // dock icon is clicked and there are no other windows open.
+        if (BrowserWindow.getAllWindows().length === 0) createWindow()
+      })
     })
-
-    createWindow()
-
-    app.on('activate', function () {
-      // On macOS it's common to re-create a window in the app when the
-      // dock icon is clicked and there are no other windows open.
-      if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    .catch((error: unknown) => {
+      console.error('Uygulama başlatılamadı:', error)
+      void getAppLogger().logError('startup', error)
+      app.quit()
     })
-  })
-  .catch((error: unknown) => {
-    console.error('Uygulama başlatılamadı:', error)
-    app.quit()
-  })
+}
 
 // Quit when all windows are closed, except on macOS. There, it's common
 // for applications and their menu bar to stay active until the user quits

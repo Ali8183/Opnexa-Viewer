@@ -113,6 +113,29 @@
     `tif`/`tiff`/`psd` fallback korunarak).
   - Gerçek NSIS sessiz kurulum, Playwright başlatma/dosya açma ve kaldırma
     doğrulaması (setup EXE: 161,05 MiB / 168,88 MB).
+- Sekmeler, klasör gezgini, son açılanlar, tema/i18n, ayarlar ve dayanıklılık:
+  - Çoklu dosya açma (`Dosya Aç` multi-select ve çoklu sürükle-bırak), sekme
+    çubuğu (simge, yükleme/hata durumu, orta tık/`×`/`Ctrl+W`, `Ctrl+Tab`,
+    sürükleyerek sıralama, aynı dosyada mevcut sekmeye geçiş), arka plan sekme
+    içeriği boşaltma ve sekme bazlı görüntüleme durumu (`zoom`, kaydırma).
+  - Sol klasör gezgini (`src/main/folder.ts` + `FolderExplorer.tsx`): ana
+    süreçte tek seviye lazy okuma, yol geçişi/symlink döngüsü/izin koruması,
+    5.000 girdi sınırı, boyut/tür sütunu ve ada göre filtreleme.
+  - Boş durumda `WelcomeScreen`: `Dosya Aç`, `Klasör Aç`, `userData`'da en fazla
+    20 son açılan dosya/klasör (`AppStore`), format kategorileri özeti; tek
+    örnek kilidi (`requestSingleInstanceLock`), CLI argümanıyla açma ve
+    `build/installer.nsh` içinde varsayılan olarak seçili olmayan isteğe bağlı
+    Windows "Birlikte Aç" kaydı.
+  - Koyu/açık/sistem teması, Türkçe/İngilizce `i18n` sözlüğü, ayarlar modalı
+    (varsayılan Strings uzunluğu, metin yazı tipi boyutu, son açılanları
+    temizle, bileşenler bağlantısı) ve `?` / `Ctrl+,` kısayol penceresi.
+  - Sekme bazlı `Dosya Hakkında` paneli: yol/hash/metadata kopyalama,
+    `shell.showItemInFolder` ve çalıştırılabilir/betik engel listeli
+    (`safeOpen.ts`) `shell.openPath`.
+  - Dayanıklılık: `ViewerErrorBoundary` (çöken sekme otomatik `Analiz`e düşer),
+    `AppLogger` (`userData/logs` altında 5 dosyalı döngülü hata kaydı, dosya
+    içeriksiz), 30 dosya aç-kapat döngüsü E2E bellek kontrolü (`+11,1 MiB` RSS /
+    `+0,3 MiB` heap).
 
 ## Sırada
 
