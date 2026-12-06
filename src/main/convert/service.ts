@@ -36,22 +36,8 @@ const audioExtensions = new Set([
   'wav',
   'wma'
 ])
-export const convertibleImageExtensions = new Set([
-  'tif',
-  'tiff',
-  'heic',
-  'heif',
-  'jxl',
-  'psd',
-  'dng',
-  'tga',
-  'exr',
-  'cr2',
-  'nef',
-  'arw',
-  'orf',
-  'rw2'
-])
+// ImageMagick kurulu değilken FFmpeg ile dönüştürülebilen görsel biçimleri
+export const convertibleImageExtensions = new Set(['tif', 'tiff', 'psd'])
 
 export interface ConvertOptions {
   cache: ConversionCache

@@ -99,24 +99,40 @@
   `.pem`/`.crt`/`.cer` (özel anahtar maskeleme), `.har`, `.jsonl`/`.ndjson`,
   `.srt`/`.vtt`/`.ass`, `.m3u`/`.m3u8`/`.pls` ve ek SQLite uzantıları
   (`.db3`/`.s3db`/`.sl3`).
+- Paketleme ve boyut küçültme:
+  - `dist/win-unpacked` ilk 40 dosya/klasör ve `app.asar` boyut analizi
+    (`ARCHITECTURE.md`).
+  - `electron-builder.yml` ile gereksiz dosya/dil paketlerinin (`electronLanguages:
+    ['tr', 'en-US']`), renderer bağımlılıklarının, source map, `.d.ts` ve
+    `@napi-rs/canvas` kalıntılarının hariç tutulması; `compression: maximum`,
+    NSIS (`oneClick: false`, kurulum klasörü seçimi) ve `portable` hedefleri.
+  - `TextViewer` (Monaco), `ModelViewer` (Three.js) ve `PdfViewer` (PDF.js)
+    bileşenlerinin dinamik `import()` / `React.lazy` ile tembel yüklenmesi.
+  - ImageMagick 7.1.2-36'nın isteğe bağlı `.7z` bileşenine taşınması
+    (`7zip-bin` ile kurulum, `policy.xml` ve `-limit` korumalı, FFmpeg
+    `tif`/`tiff`/`psd` fallback korunarak).
+  - Gerçek NSIS sessiz kurulum, Playwright başlatma/dosya açma ve kaldırma
+    doğrulaması (setup EXE: 161,05 MiB / 168,88 MB).
 
 ## Sırada
 
 - Disk imajları dışındaki ham imaj dosya sistemi içerik ağaçları (yalnız 7-Zip'in desteklemediği özel FS ayrıştırması).
 - İsteğe bağlı bileşen adayı: STEP/IGES/BREP tam 3B geometri görüntüleme için `opencascade.js`.
-- Paketleme ve boyut küçültme (ImageMagick'in isteğe bağlı bileşen yapılması).
-- Performans iyileştirmeleri.
+- Ek performans iyileştirmeleri ve isteğe bağlı kod imzalama.
 
 ## Bilinen sorunlar
 
-- Mevcut sidecar payload'ı Windows x64 dışı `ffprobe-static` ve `7zip-bin`
-  ikilileri hariç tutulduktan sonra **444.714.069 bayt / 424,11 MiB** boyutundadır
-  (önce 744.220.417 bayt / 709,74 MiB idi). ImageMagick bunun 262.807.458 bayt /
-  250,63 MiB bölümüdür; isteğe bağlı yapılmadı. ImageMagick ve indirilen araç
-  binary'leri git dışında tutulur.
-- LibreOffice indirme bileşeni yalnız Windows x64 için yapılandırılmıştır;
-  çevrimdışı kullanımda veya kullanıcı indirmeyi reddederse hafif desteği
-  olmayan belgeler HexViewer'a düşer.
+- Uygulama içi paketlenen sidecar araçları (`ffmpeg`, `ffprobe`, `exiftool`,
+  `7z`) çıkarılmamış olup ImageMagick (`0 MiB` pakette; isteğe bağlı `.7z`
+  11,64 MiB) kullanıcı onayıyla sonradan indirilir. `dist/win-unpacked`
+  toplam boyutu 1.399,09 MiB'den **554,31 MiB**'ye, NSIS yükleyicisi
+  **161,05 MiB (168,88 MB)** değerine indirilmiştir.
+- Üretilen Windows `.exe` yükleyici ve portable çalıştırılabilirleri kod
+  imzalama sertifikası olmadan oluşturulduğundan Windows SmartScreen uyarısı
+  verebilir.
+- LibreOffice ve ImageMagick indirme bileşenleri yalnız Windows x64 için
+  yapılandırılmıştır; çevrimdışı kullanımda veya kullanıcı indirmeyi reddederse
+  hafif/FFmpeg desteği olmayan dosyalar HexViewer'a düşer.
 - Bu ortamda LibreOffice'in resmi MSI indirme denemesi TLS sırasında
   `ECONNRESET` ile kesildi; gerçek kurulum ve dönüşüm E2E'si doğrulanamadı.
   İsteğe bağlı kontrol `RUN_REAL_LO_E2E=1` ile çalıştırılır; standart E2E

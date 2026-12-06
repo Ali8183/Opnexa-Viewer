@@ -1,6 +1,9 @@
-import { createElement } from 'react'
+import { Suspense, createElement, lazy } from 'react'
 import type { FileInfo, Viewer, ViewerContent } from '../../../shared/types'
-import { TextViewerView } from './TextViewer'
+
+const LazyTextViewerView = lazy(() =>
+  import('./TextViewer').then((module) => ({ default: module.TextViewerView }))
+)
 
 const MAX_TEXT_BYTES = 5 * 1024 * 1024
 const EXTENSION_SCORE = 60
@@ -53,7 +56,17 @@ const textExtensions = new Set([
 function renderTextViewer(file: FileInfo, content: ViewerContent): React.ReactNode {
   if (!(content instanceof Uint8Array) && typeof content !== 'string') return null
   const text = typeof content === 'string' ? content : new TextDecoder('utf-8').decode(content)
-  return createElement(TextViewerView, { file, text })
+  return createElement(
+    Suspense,
+    {
+      fallback: createElement(
+        'p',
+        { className: 'file-viewer', role: 'status' },
+        'Metin düzenleyici yükleniyor…'
+      )
+    },
+    createElement(LazyTextViewerView, { file, text })
+  )
 }
 
 export const TextViewer: Viewer = {

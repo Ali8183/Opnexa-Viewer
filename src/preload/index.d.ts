@@ -25,6 +25,7 @@ import type {
   MetadataGroup,
   ModelReadProgress,
   OfficePreview,
+  OptionalComponentId,
   OptionalComponentStatus,
   ScientificDocument,
   StringsExtractionResult,
@@ -73,9 +74,12 @@ declare global {
       openEbook(path: string): Promise<EbookDocument | ComicBook>
       openOffice(path: string, jobId: string): Promise<OfficePreview>
       getComponentStatuses(): Promise<OptionalComponentStatus[]>
-      installComponent(componentId: 'libreoffice', jobId: string): Promise<OptionalComponentStatus>
+      installComponent(
+        componentId: OptionalComponentId,
+        jobId: string
+      ): Promise<OptionalComponentStatus>
       cancelComponentInstall(jobId: string): Promise<void>
-      removeComponent(componentId: 'libreoffice'): Promise<void>
+      removeComponent(componentId: OptionalComponentId): Promise<void>
       onComponentProgress(callback: (progress: ComponentDownloadProgress) => void): () => void
       readComicPage(path: string, pageIndex: number): Promise<{ content: Uint8Array; name: string }>
       convertMedia(path: string, jobId: string): Promise<ConvertedMedia>

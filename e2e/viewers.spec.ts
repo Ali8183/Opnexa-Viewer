@@ -1,5 +1,7 @@
-import { createSign, generateKeyPairSync } from 'node:crypto'
+import { createHash, createSign, generateKeyPairSync } from 'node:crypto'
 import { spawn, spawnSync } from 'node:child_process'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -26,6 +28,7 @@ let page: Page
 let closingApp = false
 const consoleErrors: string[] = []
 let electronOutput = ''
+let mockComponentServer: Server | null = null
 
 test.beforeAll(async () => {
   await mkdir(screenshots, { recursive: true })
@@ -53,6 +56,16 @@ test.beforeAll(async () => {
     env: magickEnvironment.env,
     timeoutMs: 30_000
   })
+  // Görüntülenemeyen küçük HEIC başlık örneği (ImageMagick bileşen istemini test etmek için)
+  paths.heic = await writeFixture(
+    'sample.heic',
+    Buffer.concat([
+      Buffer.from([0x00, 0x00, 0x00, 0x18]),
+      Buffer.from('ftypheic'),
+      Buffer.alloc(4),
+      Buffer.from('mif1heic')
+    ])
+  )
 
   const pdf = await PDFDocument.create()
   const font = await pdf.embedFont(StandardFonts.Helvetica)
@@ -287,7 +300,54 @@ endsolid triangle
     recursive: true,
     force: true
   })
-  const launchEnv = { ...process.env, NODE_ENV: 'test' }
+
+  // Yerel sahte HTTP bileşen sunucusu: gerçek magick.exe + yapılandırmasını .7z olarak sunar
+  const sevenZipPath = resolveToolPath('7z', imageMagickRuntime)
+  if (!sevenZipPath) throw new Error('7za.exe fixture is unavailable.')
+  const magickArchivePath = join(fixtureDirectory, 'imagemagick-component.7z')
+  const magickDir = join(root, 'resources', 'bin', 'imagemagick')
+  const archiveInputs = [
+    'magick.exe',
+    'colors.xml',
+    'configure.xml',
+    'delegates.xml',
+    'english.xml',
+    'locale.xml',
+    'log.xml',
+    'mime.xml',
+    'thresholds.xml',
+    'type.xml',
+    'sRGB.icc'
+  ].map((name) => join(magickDir, name))
+  await runExecutable(sevenZipPath, ['a', '-y', '-mx=1', magickArchivePath, ...archiveInputs], {
+    timeoutMs: 60_000
+  })
+  const magickArchiveBytes = await readFile(magickArchivePath)
+  const magickArchiveSha256 = createHash('sha256').update(magickArchiveBytes).digest('hex')
+  mockComponentServer = createServer((req, res) => {
+    if (req.url === '/imagemagick.7z') {
+      res.writeHead(200, {
+        'content-type': 'application/x-7z-compressed',
+        'content-length': magickArchiveBytes.length
+      })
+      res.end(magickArchiveBytes)
+      return
+    }
+    res.writeHead(404)
+    res.end()
+  })
+  await new Promise<void>((resolveListen) =>
+    mockComponentServer!.listen(0, '127.0.0.1', resolveListen)
+  )
+  const mockAddress = mockComponentServer.address() as AddressInfo
+
+  const launchEnv: Record<string, string | undefined> = {
+    ...process.env,
+    NODE_ENV: 'test',
+    TEST_IMAGEMAGICK_COMPONENT_URL: `http://127.0.0.1:${mockAddress.port}/imagemagick.7z`,
+    TEST_IMAGEMAGICK_COMPONENT_SHA256: magickArchiveSha256,
+    TEST_IMAGEMAGICK_COMPONENT_SIZE: String(magickArchiveBytes.length)
+  }
   delete launchEnv.ELECTRON_RUN_AS_NODE
   app = await electron.launch({
     args: [
@@ -331,6 +391,9 @@ endsolid triangle
 test.afterAll(async () => {
   closingApp = true
   if (app) await app.close()
+  if (mockComponentServer) {
+    await new Promise<void>((resolveClose) => mockComponentServer!.close(() => resolveClose()))
+  }
   if (fixtureDirectory) await rm(fixtureDirectory, { recursive: true, force: true })
   await rm(join(tmpdir(), 'EveryFileTypeOpen', 'test-components'), {
     recursive: true,
@@ -505,6 +568,44 @@ test('FFmpeg converts an AVI with shell metacharacters into a playable MP4', asy
     .toBeGreaterThan(0)
   await expect(video).toHaveAttribute('src', /^app-file:\/\/.+\/media$/)
   await capture('converted-avi')
+})
+
+test('without ImageMagick, TIFF converts via FFmpeg while TGA and HEIC prompt for component or Hex fallback', async () => {
+  const initialMagick = await page.evaluate(async () =>
+    (await window.api.getToolStatuses()).find((tool) => tool.id === 'magick')
+  )
+  expect(initialMagick?.installed).toBe(false)
+
+  // TIFF ImageMagick bileşeni kurulu değilken FFmpeg fallback ile ilk sayfayı PNG olarak açabilmeli
+  await dropFile(fixtures.tiff, 'tiff-ffmpeg-fallback', 'ImageViewer')
+  await page.getByRole('button', { name: 'PNG’ye dönüştür' }).click()
+  const tiffImage = page.locator('.image-viewport img')
+  await expect
+    .poll(() => tiffImage.evaluate((element: HTMLImageElement) => element.naturalWidth))
+    .toBe(128)
+
+  // HEIC açılınca bileşen indirme istemi + Hex fallback sunmalı
+  await dropFile(fixtures.heic, 'heic-prompt', 'ImageViewer')
+  const heicPrompt = page.locator('.image-component-prompt')
+  await expect(heicPrompt).toContainText('Bu dosya için ImageMagick bileşeni gerekli')
+  await expect(heicPrompt.getByRole('button', { name: 'İndir' })).toBeVisible()
+  await heicPrompt.getByRole('button', { name: 'Hex olarak aç' }).click()
+  await expect(page.getByText('Görüntüleyici: HexViewer', { exact: true })).toBeVisible()
+  await expect(page.locator('.hex-viewer')).toBeVisible()
+  await capture('heic-component-hex')
+
+  // TGA için indirme istemi üzerinden yerel sahte sunucudan ImageMagick kurulup dönüşüm tamamlanmalı
+  await dropFile(fixtures.tga, 'tga-prompt', 'ImageViewer')
+  const tgaPrompt = page.locator('.image-component-prompt')
+  await expect(tgaPrompt).toContainText('Bu dosya için ImageMagick bileşeni gerekli')
+  await tgaPrompt.getByRole('button', { name: 'İndir' }).click()
+  const tgaImage = page.locator('.image-viewport img')
+  await expect
+    .poll(() => tgaImage.evaluate((element: HTMLImageElement) => element.naturalWidth), {
+      timeout: 30_000
+    })
+    .toBe(128)
+  await capture('converted-tga')
 })
 
 test('TIFF pages render and metadata loads in the details panel', async () => {
@@ -700,8 +801,11 @@ test('real LibreOffice install converts DOCX when explicitly enabled', async () 
 
 test('component screen shows status and unsupported Office file offers Hex fallback', async () => {
   await page.getByRole('button', { name: 'Bileşenler' }).click()
-  await expect(page.getByRole('dialog', { name: 'Bileşenler' })).toContainText('LibreOffice')
-  await expect(page.getByRole('dialog', { name: 'Bileşenler' })).toContainText('Kurulu değil')
+  const dialog = page.getByRole('dialog', { name: 'Bileşenler' })
+  await expect(dialog).toContainText('LibreOffice')
+  await expect(dialog).toContainText('Kurulu değil')
+  await expect(dialog).toContainText('ImageMagick')
+  await expect(dialog).toContainText('Kurulu')
   await capture('component-status')
   await page.getByRole('button', { name: 'Kapat' }).click()
 

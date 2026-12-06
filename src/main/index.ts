@@ -67,7 +67,8 @@ import type {
   StringsExtractionResult,
   ToolStatusSummary
 } from '../shared/types'
-import type { ComponentId } from './components/registry'
+import { componentRegistry } from './components/registry'
+import type { ComponentDefinition, ComponentId } from './components/registry'
 
 const MAX_FILE_BYTES = 512 * 1024 * 1024
 const MAX_CONVERTED_IMAGE_BYTES = 100 * 1024 * 1024
@@ -234,6 +235,46 @@ function getToolRuntime(): ToolRuntime {
   }
 }
 
+async function getToolRuntimeAsync(): Promise<ToolRuntime> {
+  return {
+    ...getToolRuntime(),
+    componentMagickPath: await getComponentManager().getMagickPath()
+  }
+}
+
+function buildComponentManager(componentDirectory: string): ComponentManager {
+  const sevenZipPath = resolveToolPath('7z', getToolRuntime())
+  const testUrl = process.env.TEST_IMAGEMAGICK_COMPONENT_URL
+  const testSha = process.env.TEST_IMAGEMAGICK_COMPONENT_SHA256
+  const testSize = Number(process.env.TEST_IMAGEMAGICK_COMPONENT_SIZE)
+
+  if (
+    process.env.NODE_ENV === 'test' &&
+    testUrl &&
+    testSha &&
+    Number.isSafeInteger(testSize) &&
+    testSize > 0
+  ) {
+    const registry: Record<ComponentId, ComponentDefinition> = {
+      ...componentRegistry,
+      imagemagick: {
+        ...componentRegistry.imagemagick,
+        url: testUrl,
+        sha256: testSha,
+        sizeBytes: testSize,
+        allowedHosts: ['127.0.0.1', 'localhost']
+      }
+    }
+    return new ComponentManager(componentDirectory, {
+      registry,
+      sevenZipPath,
+      allowHttpLoopbackForTests: true
+    })
+  }
+
+  return new ComponentManager(componentDirectory, { sevenZipPath })
+}
+
 function getConversionCache(): ConversionCache {
   if (!conversionCache) throw new Error('Dönüştürme servisi henüz hazır değil.')
   return conversionCache
@@ -252,7 +293,9 @@ function validateJobId(value: unknown): string {
 }
 
 function validateComponentId(value: unknown): ComponentId {
-  if (value !== 'libreoffice') throw new TypeError('Bileşen kimliği geçersiz.')
+  if (value !== 'libreoffice' && value !== 'imagemagick') {
+    throw new TypeError('Bileşen kimliği geçersiz.')
+  }
   return value
 }
 
@@ -377,7 +420,7 @@ app
       process.env.NODE_ENV === 'test'
         ? join(app.getPath('temp'), 'EveryFileTypeOpen', 'test-components')
         : join(app.getPath('userData'), 'components')
-    componentManager = new ComponentManager(componentDirectory)
+    componentManager = buildComponentManager(componentDirectory)
 
     // Set app user model id for windows
     electronApp.setAppUserModelId('com.electron')
@@ -740,7 +783,8 @@ app
 
     ipcMain.handle('tools:status', async (): Promise<ToolStatusSummary[]> => {
       const toolIds = ['ffmpeg', 'ffprobe', 'exiftool', '7z', 'magick'] as const
-      const statuses = await Promise.all(toolIds.map((id) => getToolStatus(id, getToolRuntime())))
+      const runtime = await getToolRuntimeAsync()
+      const statuses = await Promise.all(toolIds.map((id) => getToolStatus(id, runtime)))
       return statuses.map(({ id, name, installed, version, error }) => ({
         id,
         name,
@@ -824,7 +868,7 @@ app
             }
           }
 
-          const runtime = getToolRuntime()
+          const runtime = await getToolRuntimeAsync()
           if (resolveToolPath('magick', runtime) && imageMagickExtensions.has(extension)) {
             try {
               const converted = await convertImageMagickFile(authorizedPath, pageIndex, {

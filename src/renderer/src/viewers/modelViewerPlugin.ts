@@ -1,6 +1,9 @@
-import { createElement } from 'react'
+import { Suspense, createElement, lazy } from 'react'
 import type { FileInfo, Viewer, ViewerContent, ViewerLoadContext } from '../../../shared/types'
-import { ModelViewerView } from './ModelViewer'
+
+const LazyModelViewerView = lazy(() =>
+  import('./ModelViewer').then((module) => ({ default: module.ModelViewerView }))
+)
 
 export type ModelLoaderId = 'gltf' | 'obj' | 'stl' | 'ply' | 'fbx' | 'collada' | '3mf' | '3ds'
 
@@ -55,6 +58,16 @@ export const ModelViewer: Viewer = {
   },
   render(file, content, context) {
     if (!(content instanceof Uint8Array)) return null
-    return createElement(ModelViewerView, { file, content, context })
+    return createElement(
+      Suspense,
+      {
+        fallback: createElement(
+          'p',
+          { className: 'file-viewer', role: 'status' },
+          '3D görüntüleyici yükleniyor…'
+        )
+      },
+      createElement(LazyModelViewerView, { file, content, context })
+    )
   }
 }

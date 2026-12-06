@@ -1,15 +1,19 @@
 import { createHash } from 'node:crypto'
+import { createRequire } from 'node:module'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Server } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { runExecutable } from '../tools/run'
 import { ComponentManager } from './manager'
-import type { ComponentDefinition } from './registry'
+import { componentRegistry, type ComponentDefinition } from './registry'
 
 const payload = Buffer.from('fake LibreOffice package payload')
+const require = createRequire(import.meta.url)
+const sevenZipPath = (require('7zip-bin') as { path7za?: string }).path7za ?? null
 
 describe('ComponentManager', () => {
   let server: Server
@@ -48,6 +52,8 @@ describe('ComponentManager', () => {
       sha256: createHash('sha256').update(payload).digest('hex'),
       sizeBytes: payload.length,
       installationFolderName: 'libreoffice',
+      archiveType: 'msi',
+      executableName: 'soffice.exe',
       allowedHosts: ['127.0.0.1'],
       ...overrides
     }
@@ -135,5 +141,60 @@ describe('ComponentManager', () => {
       response.end()
     }
     await expect(manager().install('libreoffice')).rejects.toThrow(/HTTPS\/izin verilen alan adı/)
+  })
+
+  it('validates all built-in component registry definitions', () => {
+    expect(Object.keys(componentRegistry).sort()).toEqual(['imagemagick', 'libreoffice'])
+    for (const entry of Object.values(componentRegistry)) {
+      const parsedUrl = new URL(entry.url)
+      expect(parsedUrl.protocol).toBe('https:')
+      expect(entry.allowedHosts).toContain(parsedUrl.hostname.toLowerCase())
+      expect(entry.sha256).toMatch(/^[a-f0-9]{64}$/)
+      expect(entry.sizeBytes).toBeGreaterThan(0)
+      expect(entry.executableName).toBeTruthy()
+      expect(['msi', '7z']).toContain(entry.archiveType)
+    }
+    expect(componentRegistry.imagemagick.archiveType).toBe('7z')
+    expect(componentRegistry.imagemagick.executableName).toBe('magick.exe')
+  })
+
+  it('downloads and extracts a 7z archive component such as ImageMagick', async () => {
+    if (!sevenZipPath) throw new Error('7za.exe test fixture is unavailable.')
+    const sourceDir = join(root, 'archive-src')
+    const archivePath = join(root, 'imagemagick.7z')
+    await mkdir(sourceDir, { recursive: true })
+    await writeFile(join(sourceDir, 'magick.exe'), 'fake magick binary')
+    await runExecutable(sevenZipPath, ['a', '-y', archivePath, join(sourceDir, 'magick.exe')])
+    const archiveBytes = await readFile(archivePath)
+
+    respond = (_request, response) => {
+      response.writeHead(200, { 'content-length': archiveBytes.length })
+      response.end(archiveBytes)
+    }
+
+    const component: ComponentDefinition = {
+      id: 'imagemagick',
+      name: 'ImageMagick test',
+      version: '7.1.2-36',
+      url: url.replace('/libreoffice.msi', '/imagemagick.7z'),
+      sha256: createHash('sha256').update(archiveBytes).digest('hex'),
+      sizeBytes: archiveBytes.length,
+      installationFolderName: 'imagemagick',
+      archiveType: '7z',
+      executableName: 'magick.exe',
+      allowedHosts: ['127.0.0.1']
+    }
+    const componentManager = new ComponentManager(root, {
+      registry: { imagemagick: component },
+      platform: 'win32',
+      allowHttpLoopbackForTests: true,
+      sevenZipPath
+    })
+
+    const status = await componentManager.install('imagemagick')
+    expect(status.installed).toBe(true)
+    expect(await componentManager.getMagickPath()).toContain('magick.exe')
+    await componentManager.remove('imagemagick')
+    expect(await componentManager.getMagickPath()).toBeNull()
   })
 })

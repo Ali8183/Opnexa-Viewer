@@ -1,5 +1,9 @@
 appId: com.electron.app
 productName: files
+compression: maximum
+electronLanguages:
+  - tr
+  - en-US
 directories:
   buildResources: build
 files:
@@ -10,7 +14,39 @@ files:
   - '!electron.vite.config.{js,ts,mjs,cjs}'
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
-  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json,vitest.config.mts}'
+  - '!{AGENTS.md,TASKS.md,package-lock.json}'
+  - '!*.tsbuildinfo'
+  - '!{.git,.github}/**'
+  - '!{.editorconfig,.gitignore}'
+  - '!build/**'
+  - '!dist/**'
+  - '!docs/**'
+  - '!scripts/**'
+  - '!e2e/**'
+  - '!e2e-screenshots/**'
+  - '!test-results/**'
+  - '!node_modules/**/*.map'
+  - '!node_modules/**/*.d.ts'
+  - '!node_modules/**/*.d.mts'
+  - '!node_modules/**/*.d.cts'
+  - '!node_modules/**/*.md'
+  - '!node_modules/**/test/**'
+  - '!node_modules/**/tests/**'
+  - '!node_modules/**/__tests__/**'
+  - '!node_modules/**/doc/**'
+  - '!node_modules/**/docs/**'
+  - '!node_modules/**/example/**'
+  - '!node_modules/**/examples/**'
+  - '!node_modules/@napi-rs/**'
+  - '!node_modules/monaco-editor/**'
+  - '!node_modules/pdfjs-dist/**'
+  - '!node_modules/three/**'
+  - '!node_modules/opentype.js/**'
+  - '!node_modules/fontkit/**'
+  - '!node_modules/dompurify/**'
+  - '!node_modules/dxf-parser/**'
+  - '!node_modules/buffer/**'
 asarUnpack:
   - resources/**
   - node_modules/ffmpeg-static/**
@@ -19,16 +55,15 @@ asarUnpack:
   - node_modules/exiftool-vendored.pl/**
   - node_modules/7zip-bin/**
 extraResources:
-  - from: resources/bin/imagemagick
-    to: bin/imagemagick
-    filter:
-      - '**/*'
   - from: resources/imagemagick-policy
     to: imagemagick-policy
     filter:
       - '**/*'
 win:
   executableName: files
+  target:
+    - nsis
+    - portable
   files:
     - '!**/.vscode/*'
     - '!resources/bin/imagemagick/**'
@@ -37,10 +72,39 @@ win:
     - '!electron.vite.config.{js,ts,mjs,cjs}'
     - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
     - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
-    - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+    - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json,vitest.config.mts}'
+    - '!{AGENTS.md,TASKS.md,package-lock.json}'
+    - '!*.tsbuildinfo'
+    - '!{.git,.github}/**'
+    - '!{.editorconfig,.gitignore}'
+    - '!build/**'
+    - '!dist/**'
+    - '!docs/**'
+    - '!scripts/**'
     - '!e2e/**'
     - '!e2e-screenshots/**'
-    - '!dist/**'
+    - '!test-results/**'
+    - '!node_modules/**/*.map'
+    - '!node_modules/**/*.d.ts'
+    - '!node_modules/**/*.d.mts'
+    - '!node_modules/**/*.d.cts'
+    - '!node_modules/**/*.md'
+    - '!node_modules/**/test/**'
+    - '!node_modules/**/tests/**'
+    - '!node_modules/**/__tests__/**'
+    - '!node_modules/**/doc/**'
+    - '!node_modules/**/docs/**'
+    - '!node_modules/**/example/**'
+    - '!node_modules/**/examples/**'
+    - '!node_modules/@napi-rs/**'
+    - '!node_modules/monaco-editor/**'
+    - '!node_modules/pdfjs-dist/**'
+    - '!node_modules/three/**'
+    - '!node_modules/opentype.js/**'
+    - '!node_modules/fontkit/**'
+    - '!node_modules/dompurify/**'
+    - '!node_modules/dxf-parser/**'
+    - '!node_modules/buffer/**'
     - '!node_modules/ffprobe-static/bin/darwin/**'
     - '!node_modules/ffprobe-static/bin/linux/**'
     - '!node_modules/ffprobe-static/bin/win32/ia32/**'
@@ -50,10 +114,15 @@ win:
     - '!node_modules/7zip-bin/win/ia32/**'
     - '!node_modules/exiftool-vendored.pl/**'
 nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
+portable:
+  artifactName: ${name}-${version}-portable.${ext}
 mac:
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:

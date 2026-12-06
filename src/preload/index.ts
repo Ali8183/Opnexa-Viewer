@@ -26,6 +26,7 @@ import type {
   MetadataGroup,
   ModelReadProgress,
   OfficePreview,
+  OptionalComponentId,
   OptionalComponentStatus,
   ScientificDocument,
   StringsExtractionResult,
@@ -101,11 +102,14 @@ const api = {
     ipcRenderer.invoke('office:open', path, jobId),
   getComponentStatuses: (): Promise<OptionalComponentStatus[]> =>
     ipcRenderer.invoke('components:list'),
-  installComponent: (componentId: 'libreoffice', jobId: string): Promise<OptionalComponentStatus> =>
+  installComponent: (
+    componentId: OptionalComponentId,
+    jobId: string
+  ): Promise<OptionalComponentStatus> =>
     ipcRenderer.invoke('components:install', componentId, jobId),
   cancelComponentInstall: (jobId: string): Promise<void> =>
     ipcRenderer.invoke('components:cancel', jobId),
-  removeComponent: (componentId: 'libreoffice'): Promise<void> =>
+  removeComponent: (componentId: OptionalComponentId): Promise<void> =>
     ipcRenderer.invoke('components:remove', componentId),
   onComponentProgress: (callback: (progress: ComponentDownloadProgress) => void): (() => void) => {
     const listener = (

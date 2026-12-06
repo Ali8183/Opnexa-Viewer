@@ -110,8 +110,10 @@ export interface OfficeSlide {
   notes: string[]
 }
 
+export type OptionalComponentId = 'libreoffice' | 'imagemagick'
+
 export interface OptionalComponentStatus {
-  id: 'libreoffice'
+  id: OptionalComponentId
   name: string
   version: string
   sizeBytes: number
@@ -120,7 +122,7 @@ export interface OptionalComponentStatus {
 
 export interface ComponentDownloadProgress {
   jobId: string
-  componentId: 'libreoffice'
+  componentId: OptionalComponentId
   percent: number
 }
 

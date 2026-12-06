@@ -1,6 +1,6 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { delimiter, join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   convertImageMagickFile,
@@ -8,8 +8,7 @@ import {
   getImagePageCount,
   getImageMagickEnvironment
 } from './imageMagick'
-import type { ToolRuntime } from './tools/registry'
-import { resolveToolPath } from './tools/registry'
+import { ToolUnavailableError, resolveToolPath, type ToolRuntime } from './tools/registry'
 import { runExecutable } from './tools/run'
 import { ConversionCache } from './convert/cache'
 
@@ -45,6 +44,36 @@ describe('ImageMagick integration', () => {
     }
     expect(policy).toContain('domain="path" rights="none" pattern="@*"')
     expect(policy).toContain('domain="delegate" rights="none" pattern="*"')
+  })
+
+  it('throws ToolUnavailableError when ImageMagick component is absent and keeps policy env when installed', async () => {
+    expect(() =>
+      getImageMagickEnvironment({
+        isPackaged: true,
+        resourcesPath: join(directory, 'resources'),
+        componentMagickPath: null,
+        platform: 'win32',
+        arch: 'x64'
+      })
+    ).toThrow(ToolUnavailableError)
+
+    const componentDir = join(directory, 'components', 'imagemagick', '7.1.2-36')
+    const componentBinary = join(componentDir, 'magick.exe')
+    await mkdir(componentDir, { recursive: true })
+    await writeFile(componentBinary, 'fake magick')
+    const packagedResources = join(directory, 'resources')
+
+    const envResult = getImageMagickEnvironment({
+      isPackaged: true,
+      resourcesPath: packagedResources,
+      componentMagickPath: componentBinary,
+      platform: 'win32',
+      arch: 'x64'
+    })
+    expect(envResult.binaryPath).toBe(componentBinary)
+    expect(envResult.env.MAGICK_CONFIGURE_PATH).toBe(
+      `${join(packagedResources, 'imagemagick-policy')}${delimiter}${componentDir}`
+    )
   })
 
   it('counts and converts multiple TIFF pages independently into cache files', async () => {

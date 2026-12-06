@@ -18,6 +18,7 @@ export interface ToolRuntime {
   projectRoot?: string
   platform?: NodeJS.Platform
   arch?: string
+  componentMagickPath?: string | null
   packageBinaryPaths?: Partial<Record<ToolId, string | null>>
   fileExists?: (path: string) => boolean
 }
@@ -75,11 +76,12 @@ function getPackageBinaryPath(id: ToolId, runtime: ToolRuntime): string | null {
   const override = runtime.packageBinaryPaths?.[id]
   if (override !== undefined) return override
   if (id === 'magick') {
-    const root = runtime.isPackaged ? runtime.resourcesPath : runtime.projectRoot
+    if (runtime.componentMagickPath !== undefined) return runtime.componentMagickPath
+    // ImageMagick artık uygulamayla paketlenmez; yalnızca geliştirme ortamındaki yerel araca düşülür.
+    if (runtime.isPackaged) return null
+    const root = runtime.projectRoot
     if (!root) return null
-    return runtime.isPackaged
-      ? join(root, 'bin', 'imagemagick', 'magick.exe')
-      : join(root, 'resources', 'bin', 'imagemagick', 'magick.exe')
+    return join(root, 'resources', 'bin', 'imagemagick', 'magick.exe')
   }
 
   const packageRoot = runtime.isPackaged

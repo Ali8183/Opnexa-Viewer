@@ -37,10 +37,10 @@ describe('TextViewer', () => {
 
   afterEach(() => cleanup())
 
-  it('renders the editor in read-only TypeScript mode', () => {
+  it('renders the editor in read-only TypeScript mode', async () => {
     render(<>{TextViewer.render(textFile, 'const value = 1')}</>)
 
-    expect(screen.getByTestId('monaco-editor')).toBeTruthy()
+    expect(await screen.findByTestId('monaco-editor')).toBeTruthy()
     expect(monacoMock.create).toHaveBeenCalledWith(
       expect.any(HTMLDivElement),
       expect.objectContaining({
@@ -52,8 +52,8 @@ describe('TextViewer', () => {
     )
   })
 
-  it('shows a truncation notice for files larger than 5 MB', () => {
+  it('shows a truncation notice for files larger than 5 MB', async () => {
     render(<>{TextViewer.render({ ...textFile, size: 6 * 1024 * 1024 }, 'truncated text')}</>)
-    expect(screen.getByText('Dosya kısaltıldı. İlk 5 MB gösteriliyor.')).toBeTruthy()
+    expect(await screen.findByText('Dosya kısaltıldı. İlk 5 MB gösteriliyor.')).toBeTruthy()
   })
 })

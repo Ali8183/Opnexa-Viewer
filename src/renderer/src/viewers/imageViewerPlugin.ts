@@ -104,6 +104,7 @@ export const ImageViewer: Viewer = {
     if (conversionExtensions.has(file.extension.toLowerCase()) && content.length === 0) {
       return createElement(ImageConversionViewer, {
         file,
+        context,
         onFileInfoChange: context?.updateFileInfo
       })
     }

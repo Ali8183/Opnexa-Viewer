@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { OptionalComponentStatus } from '../../../shared/types'
+import type { OptionalComponentId, OptionalComponentStatus } from '../../../shared/types'
 
 export function ComponentManagerPanel({ onClose }: { onClose: () => void }): React.JSX.Element {
   const [components, setComponents] = useState<OptionalComponentStatus[]>([])
@@ -39,7 +39,7 @@ export function ComponentManagerPanel({ onClose }: { onClose: () => void }): Rea
   }, [])
 
   const remove = useCallback(
-    async (componentId: 'libreoffice'): Promise<void> => {
+    async (componentId: OptionalComponentId): Promise<void> => {
       setError(null)
       try {
         await window.api.removeComponent(componentId)
@@ -81,7 +81,8 @@ export function ComponentManagerPanel({ onClose }: { onClose: () => void }): Rea
           </section>
         ))}
       <p className="components-hint">
-        İsteğe bağlı bileşenler, desteklenmeyen Office belgeleri açıldığında indirilebilir.
+        İsteğe bağlı bileşenler, desteklenmeyen Office belgeleri veya gelişmiş görsel biçimleri
+        açıldığında indirilebilir.
       </p>
     </section>
   )

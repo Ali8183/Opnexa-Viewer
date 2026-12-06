@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   FileInfo,
   OfficePreview,
@@ -8,7 +8,10 @@ import type {
   SpreadsheetSheet,
   ViewerRenderContext
 } from '../../../shared/types'
-import { PdfViewerView } from './PdfViewer'
+
+const LazyPdfViewerView = lazy(() =>
+  import('./PdfViewer').then((module) => ({ default: module.PdfViewerView }))
+)
 
 function createJobId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID()}`
@@ -336,7 +339,19 @@ export function OfficeViewerView({
       />
     )
   }
-  if (preview.kind === 'pdf') return <PdfViewerView file={file} content={preview.content} />
+  if (preview.kind === 'pdf') {
+    return (
+      <Suspense
+        fallback={
+          <p className="file-viewer" role="status">
+            PDF görüntüleyici yükleniyor…
+          </p>
+        }
+      >
+        <LazyPdfViewerView file={file} content={preview.content} />
+      </Suspense>
+    )
+  }
   if (preview.kind === 'docx') return <OfficeDocumentPreview file={file} html={preview.html} />
   if (preview.kind === 'workbook') {
     return <SpreadsheetPreview sheets={preview.sheets} truncated={preview.truncated} />

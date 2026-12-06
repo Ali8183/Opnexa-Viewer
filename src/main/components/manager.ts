@@ -30,17 +30,24 @@ export interface ComponentStatus {
 }
 
 export interface ComponentManagerOptions {
-  registry?: Readonly<Record<ComponentId, ComponentDefinition>>
+  registry?: Readonly<Partial<Record<ComponentId, ComponentDefinition>>>
   platform?: NodeJS.Platform
   allowHttpLoopbackForTests?: boolean
-  runInstaller?: (msiPath: string, targetDirectory: string, signal?: AbortSignal) => Promise<void>
+  sevenZipPath?: string | null
+  runInstaller?: (
+    archivePath: string,
+    targetDirectory: string,
+    signal?: AbortSignal,
+    definition?: ComponentDefinition
+  ) => Promise<void>
 }
 
 export class ComponentManager {
-  private readonly registry: Readonly<Record<ComponentId, ComponentDefinition>>
+  private readonly registry: Readonly<Partial<Record<ComponentId, ComponentDefinition>>>
   private readonly platform: NodeJS.Platform
   private readonly allowHttpLoopbackForTests: boolean
-  private readonly runInstaller: NonNullable<ComponentManagerOptions['runInstaller']>
+  private readonly sevenZipPath: string | null
+  private readonly customRunInstaller?: ComponentManagerOptions['runInstaller']
 
   constructor(
     readonly componentsDirectory: string,
@@ -49,16 +56,22 @@ export class ComponentManager {
     this.registry = options.registry ?? componentRegistry
     this.platform = options.platform ?? process.platform
     this.allowHttpLoopbackForTests = options.allowHttpLoopbackForTests ?? false
-    this.runInstaller = options.runInstaller ?? installWithMsiExec
+    this.sevenZipPath = options.sevenZipPath ?? null
+    this.customRunInstaller = options.runInstaller
   }
 
   async getStatuses(): Promise<ComponentStatus[]> {
-    return Promise.all(Object.keys(this.registry).map((id) => this.getStatus(id as ComponentId)))
+    const ids = Object.keys(this.registry) as ComponentId[]
+    return Promise.all(ids.map((id) => this.getStatus(id)))
   }
 
   async getStatus(id: ComponentId): Promise<ComponentStatus> {
     const definition = this.getDefinition(id)
-    const installed = (await this.findSofficePath(this.getInstallDirectory(definition))) !== null
+    const installed =
+      (await this.findExecutablePath(
+        this.getInstallDirectory(definition),
+        definition.executableName
+      )) !== null
     return {
       id,
       name: definition.name,
@@ -68,9 +81,18 @@ export class ComponentManager {
     }
   }
 
+  async getExecutablePath(id: ComponentId): Promise<string | null> {
+    const definition = this.registry[id]
+    if (!definition) return null
+    return this.findExecutablePath(this.getInstallDirectory(definition), definition.executableName)
+  }
+
   async getSofficePath(): Promise<string | null> {
-    const definition = this.getDefinition('libreoffice')
-    return this.findSofficePath(this.getInstallDirectory(definition))
+    return this.getExecutablePath('libreoffice')
+  }
+
+  async getMagickPath(): Promise<string | null> {
+    return this.getExecutablePath('imagemagick')
   }
 
   async install(
@@ -81,25 +103,28 @@ export class ComponentManager {
     const definition = this.getDefinition(id)
     this.validateDefinition(definition)
     if (this.platform !== 'win32' || process.arch !== 'x64') {
-      throw new Error('LibreOffice bileşeni yalnızca Windows x64 için yapılandırıldı.')
+      throw new Error(`${definition.name} bileşeni yalnızca Windows x64 için yapılandırıldı.`)
     }
     if (signal?.aborted) throw abortError(signal)
     if ((await this.getStatus(id)).installed) return this.getStatus(id)
 
     await mkdir(this.componentsDirectory, { recursive: true })
     const stagingDirectory = join(this.componentsDirectory, `.staging-${randomUUID()}`)
-    const msiPath = join(stagingDirectory, 'component.msi')
+    const archiveFilename = definition.archiveType === '7z' ? 'component.7z' : 'component.msi'
+    const archivePath = join(stagingDirectory, archiveFilename)
     const payloadDirectory = join(stagingDirectory, 'payload')
 
     try {
       await mkdir(payloadDirectory, { recursive: true })
-      await this.download(definition, msiPath, signal, onProgress)
+      await this.download(definition, archivePath, signal, onProgress)
       if (signal?.aborted) throw abortError(signal)
       onProgress({ componentId: id, percent: 90 })
-      await this.runInstaller(msiPath, payloadDirectory, signal)
+      await this.extractArchive(archivePath, payloadDirectory, definition, signal)
       if (signal?.aborted) throw abortError(signal)
-      if (!(await this.findSofficePath(payloadDirectory))) {
-        throw new Error('LibreOffice çıkarıldı ancak soffice.exe bulunamadı.')
+      if (!(await this.findExecutablePath(payloadDirectory, definition.executableName))) {
+        throw new Error(
+          `${definition.name} çıkarıldı ancak ${definition.executableName} bulunamadı.`
+        )
       }
 
       const installDirectory = this.getInstallDirectory(definition)
@@ -116,6 +141,23 @@ export class ComponentManager {
   async remove(id: ComponentId): Promise<void> {
     const definition = this.getDefinition(id)
     await rm(this.getInstallDirectory(definition), { recursive: true, force: true })
+  }
+
+  private async extractArchive(
+    archivePath: string,
+    targetDirectory: string,
+    definition: ComponentDefinition,
+    signal?: AbortSignal
+  ): Promise<void> {
+    if (this.customRunInstaller) {
+      await this.customRunInstaller(archivePath, targetDirectory, signal, definition)
+      return
+    }
+    if (definition.archiveType === '7z') {
+      await extractWithSevenZip(archivePath, targetDirectory, this.sevenZipPath, signal)
+      return
+    }
+    await installWithMsiExec(archivePath, targetDirectory, signal)
   }
 
   private getDefinition(id: ComponentId): ComponentDefinition {
@@ -236,7 +278,11 @@ export class ComponentManager {
     return this.request(new URL(location, url), definition, signal, redirects + 1)
   }
 
-  private async findSofficePath(root: string, depth = 4): Promise<string | null> {
+  private async findExecutablePath(
+    root: string,
+    executableName: string,
+    depth = 4
+  ): Promise<string | null> {
     if (depth < 0) return null
     let entries
     try {
@@ -245,11 +291,12 @@ export class ComponentManager {
       if (isMissingFile(error)) return null
       throw error
     }
+    const targetName = executableName.toLowerCase()
     for (const entry of entries) {
       const path = join(root, entry.name)
-      if (entry.isFile() && entry.name.toLowerCase() === 'soffice.exe') return path
+      if (entry.isFile() && entry.name.toLowerCase() === targetName) return path
       if (entry.isDirectory()) {
-        const nested = await this.findSofficePath(path, depth - 1)
+        const nested = await this.findExecutablePath(path, executableName, depth - 1)
         if (nested) return nested
       }
     }
@@ -265,6 +312,22 @@ async function installWithMsiExec(
   const systemRoot = process.env.SystemRoot ?? process.env.WINDIR
   const executable = systemRoot ? join(systemRoot, 'System32', 'msiexec.exe') : 'msiexec.exe'
   await runExecutable(executable, ['/a', msiPath, '/qn', `TARGETDIR=${targetDirectory}`], {
+    timeoutMs: INSTALL_TIMEOUT_MS,
+    maxOutputBytes: 1024 * 1024,
+    signal
+  })
+}
+
+async function extractWithSevenZip(
+  archivePath: string,
+  targetDirectory: string,
+  sevenZipPath: string | null,
+  signal?: AbortSignal
+): Promise<void> {
+  if (!sevenZipPath) {
+    throw new Error('7-Zip aracı bulunamadığından bileşen arşivi açılamadı.')
+  }
+  await runExecutable(sevenZipPath, ['x', '-y', `-o${targetDirectory}`, archivePath], {
     timeoutMs: INSTALL_TIMEOUT_MS,
     maxOutputBytes: 1024 * 1024,
     signal

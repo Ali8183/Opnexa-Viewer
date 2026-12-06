@@ -72,12 +72,18 @@ describe('sidecar tool registry', () => {
     ).toBe(unpackedPath)
   })
 
-  it('resolves packaged ImageMagick from the resources directory', async () => {
+  it('resolves ImageMagick from component path in packaged mode and returns null when absent', async () => {
     tempDirectory = await mkdtemp(join(tmpdir(), 'tool-registry-'))
     const resourcesPath = join(tempDirectory, 'resources')
-    const binary = join(resourcesPath, 'bin', 'imagemagick', 'magick.exe')
-    await mkdir(join(resourcesPath, 'bin', 'imagemagick'), { recursive: true })
-    await writeFile(binary, 'test')
+    const componentBinary = join(
+      tempDirectory,
+      'components',
+      'imagemagick',
+      '7.1.2-36',
+      'magick.exe'
+    )
+    await mkdir(join(componentBinary, '..'), { recursive: true })
+    await writeFile(componentBinary, 'test')
 
     expect(
       resolveToolPath('magick', {
@@ -86,7 +92,29 @@ describe('sidecar tool registry', () => {
         platform: 'win32',
         arch: 'x64'
       })
-    ).toBe(binary)
+    ).toBeNull()
+
+    expect(
+      resolveToolPath('magick', {
+        resourcesPath,
+        isPackaged: true,
+        platform: 'win32',
+        arch: 'x64',
+        componentMagickPath: componentBinary
+      })
+    ).toBe(componentBinary)
+
+    const devBinary = join(tempDirectory, 'dev', 'resources', 'bin', 'imagemagick', 'magick.exe')
+    await mkdir(join(devBinary, '..'), { recursive: true })
+    await writeFile(devBinary, 'dev test')
+    expect(
+      resolveToolPath('magick', {
+        projectRoot: join(tempDirectory, 'dev'),
+        isPackaged: false,
+        platform: 'win32',
+        arch: 'x64'
+      })
+    ).toBe(devBinary)
   })
 
   it('returns no path for missing binaries or paths outside node_modules', () => {

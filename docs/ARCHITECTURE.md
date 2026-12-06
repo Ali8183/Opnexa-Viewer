@@ -81,14 +81,28 @@ H.264/AAC MP4, ses çıktısını MP3, desteklenen özel görselleri PNG yapar;
 FFprobe süre, akış, codec, çözünürlük ve bitrate bilgisini sağlar.
 
 FFmpeg'in kullanılabilir formatları dağıtılan binary yapılandırmasına bağlıdır.
-Chromium'un açamadığı görseller için ImageMagick 7.1.2-36'nın Windows x64
-portable Q16-HDRI build'i SHA-256 doğrulamalı `npm run fetch-tools` komutuyla
-`resources/bin/imagemagick/` altına hazırlanır. Hazır binary ve yardımcı
-dosyalar yaklaşık 250.63 MiB yer kaplar; git'e eklenmez, Windows x64 dağıtımına
-`resources/` altından alınır. `resources/imagemagick-policy/policy.xml` MVG,
-MSL, URL/HTTPS, EPHEMERAL, TEXT, LABEL ve `@` dosya okumayı engeller; bellek,
-disk, süre ve thread sınırları da dönüştürme komutuna uygulanır. EPS/AI için
-Ghostscript paketlenmediğinden bunlara önizleme sağlanmaz.
+Chromium'un açamadığı özel görseller için ImageMagick 7.1.2-36 (`Windows x64
+portable Q16-HDRI`) artık uygulama kurulumuyla paketlenmez; isteğe bağlı
+bileşen (`src/main/components/registry.ts`) olarak resmi GitHub Releases `.7z`
+arşivinden (`ImageMagick-7.1.2-36-portable-Q16-HDRI-x64.7z`, **12.205.968 bayt**,
+SHA-256 `e7c705840e2d989eb9fdbd5c2ac87c5b7a9f95b97daee1a1e6e66aa152548ae5`)
+kullanıcı onayıyla indirilir. Portable ZIP (~38 MiB) veya EXE yükleyici yerine
+`.7z` arşivi seçilmiştir; çünkü uygulama paketinde halihazırda bulunan `7zip-bin`
+(`7za.exe`, 1,18 MiB) aracılığıyla sistem genelinde kurulum gerektirmeden ve en
+düşük indirme boyutuyla (~11,64 MiB) doğrudan `userData/components/imagemagick/`
+altına açılır (`resources/imagemagick-policy/policy.xml` ise pakette kalır).
+Geliştirme ortamında yerel testler için `npm run fetch-tools` çıktısı
+`resources/bin/imagemagick/` altında tutulabilir, ancak paketli dağıtımda yalnız
+`components/` üzerinden çözülür.
+
+ImageMagick kurulu değilken bile yerel PNG/JPG/GIF/WebP/BMP/ICO/SVG/AVIF
+yolları Chromium ile, `tif`/`tiff`/`psd` (ilk sayfa/katman) FFmpeg dönüşümüyle
+ve kamera RAW önizlemeleri ExifTool gömülü JPEG çıkarımıyla çalışmaya devam
+eder. ImageMagick çalıştırıldığında `MAGICK_CONFIGURE_PATH` sıralamasıyla önce
+`resources/imagemagick-policy/policy.xml` uygulanır; MVG, MSL, URL/HTTPS,
+EPHEMERAL, TEXT, LABEL, `@` dosya okuma ve delegeler engellenir; `-limit`
+bellek/disk/süre/thread sınırları aynen geçerlidir. EPS/AI için Ghostscript
+paketlenmediğinden önizleme sağlanmaz.
 
 ### Office önizleme ve isteğe bağlı bileşenler
 
@@ -157,6 +171,72 @@ resmi indirme bağlantısı TLS aktarımı sırasında `ECONNRESET` ile bağlant
 kapatmıştır. Bu nedenle bu ortamda LibreOffice'in gerçek kurulumu ve dönüşümü
 doğrulanamamıştır; indirme denemesi `RUN_REAL_LO_E2E=1` ile ayrıca
 çalıştırılabilir.
+
+### Boyut analizi
+
+Paketleme küçültmesi öncesinde Windows x64 `dist/win-unpacked` çıktısı **1.467.053.182 bayt (1.399,09 MiB / ~1,47 GB)** boyutundaydı. Bu boyutun başlıca kaynakları:
+
+- **`resources/app.asar` (569,12 MiB / 5.961 dosya)**: Önceki `dist/` çıktısının paket içine sızması (**368,85 MiB**), `electron-vite` tarafından `out/renderer/` içine zaten paketlenen renderer bağımlılıklarının `node_modules/` altında tekrar kopyalanması (**163,15 MiB**; `monaco-editor` 77,09 MiB, `pdfjs-dist` 35,46 MiB, `three` 11,15 MiB, `xlsx` 7,66 MiB, `opentype.js` 3,44 MiB, `dompurify` 1,50 MiB ve çeşitli `*.map` dosyaları 29,41 MiB), `out/` (**29,74 MiB**), `e2e-screenshots/` (**2,80 MiB**) ve `.git/` (**2,14 MiB**).
+- **`resources/bin/imagemagick/` (250,63 MiB)**: 8 adet statik bağlı 31,13 MiB'lık EXE (`magick.exe`, `identify.exe`, `compare.exe`, `composite.exe`, `conjure.exe`, `mogrify.exe`, `montage.exe`, `stream.exe`).
+- **Electron/Chromium çekirdeği (~321,31 MiB)**: `files.exe` (236,32 MiB), `dxcompiler.dll` (24,56 MiB), `LICENSES.chromium.html` (19,53 MiB), `resources.pak` (11,86 MiB), `icudtl.dat` (10,32 MiB), `vk_swiftshader.dll` (5,26 MiB), `d3dcompiler_47.dll` (4,52 MiB), `ffmpeg.dll` (2,97 MiB), `dxil.dll` (1,44 MiB), `chrome_200_percent.pak` (1,21 MiB) vb.
+- **`resources/app.asar.unpacked/` (210,41 MiB)**: `ffmpeg-static` (79,08 MiB), `ffprobe-static` (60,14 MiB), ana süreçte kullanılmayan `@napi-rs/canvas-win32-x64-msvc` (`skia.win32-x64-msvc.node` 26,43 MiB + `icudtl.dat` 10,37 MiB = 36,89 MiB), `exiftool-vendored.exe` (33,09 MiB) ve `7zip-bin` (1,18 MiB).
+- **`locales/` (48,30 MiB)**: Tüm Chromium dil paketleri (yalnızca `tr` ve `en-US` dışındakiler).
+
+Ölçülen ilk 40 en büyük dosya (`dist/win-unpacked` küçültme öncesi baz ölçüm):
+
+| Sıra | Boyut (MiB) | Dosya / Yol |
+| ---: | ----------: | --- |
+| 1 | 569,12 | `resources/app.asar` |
+| 2 | 236,32 | `files.exe` |
+| 3 | 78,96 | `resources/app.asar.unpacked/node_modules/ffmpeg-static/ffmpeg.exe` |
+| 4 | 60,14 | `resources/app.asar.unpacked/node_modules/ffprobe-static/bin/win32/x64/ffprobe.exe` |
+| 5–12 | 8 × 31,13 | `resources/bin/imagemagick/{compare,composite,conjure,identify,magick,mogrify,montage,stream}.exe` |
+| 13 | 26,43 | `resources/app.asar.unpacked/node_modules/@napi-rs/canvas-win32-x64-msvc/skia.win32-x64-msvc.node` |
+| 14 | 24,56 | `dxcompiler.dll` |
+| 15 | 19,53 | `LICENSES.chromium.html` |
+| 16 | 11,86 | `resources.pak` |
+| 17 | 10,37 | `resources/app.asar.unpacked/node_modules/@napi-rs/canvas-win32-x64-msvc/icudtl.dat` |
+| 18 | 10,32 | `icudtl.dat` |
+| 19 | 5,26 | `vk_swiftshader.dll` |
+| 20 | 4,52 | `d3dcompiler_47.dll` |
+| 21 | 3,26 | `resources/app.asar.unpacked/node_modules/exiftool-vendored.exe/bin/exiftool_files/perl532.dll` |
+| 22 | 3,15 | `resources/app.asar.unpacked/node_modules/exiftool-vendored.exe/bin/exiftool_files/lib/Image/ExifTool/Geolocation.dat` |
+| 23 | 2,97 | `ffmpeg.dll` |
+| 24 | 2,27 | `resources/app.asar.unpacked/node_modules/exiftool-vendored.exe/bin/exiftool_files/lib/Image/ExifTool/TagNames.pod` |
+| 25–30 | 1,69 – 1,44 | `locales/{ml,ta,kn,te,hi,bn}.pak` |
+| 31 | 1,44 | `dxil.dll` |
+| 32–33 | 1,43 – 1,40 | `locales/{gu,mr}.pak` |
+| 34 | 1,36 | `resources/app.asar.unpacked/node_modules/exiftool-vendored.exe/bin/exiftool_files/libstdc++-6.dll` |
+| 35–36 | 1,31 – 1,24 | `locales/{th,el}.pak` |
+| 37 | 1,21 | `chrome_200_percent.pak` |
+| 38 | 1,17 | `resources/app.asar.unpacked/node_modules/7zip-bin/win/x64/7za.exe` |
+| 39–40 | 1,16 – 1,15 | `locales/{uk,ru}.pak` |
+
+### Küçültme sonrası boyutlar, lazy loading ve araç değerlendirmesi
+
+`electron-builder.yml` (`files` / `win.files`, `electronLanguages: ['tr', 'en-US']`, `compression: maximum`, NSIS `oneClick: false` + `allowToChangeInstallationDirectory: true` + `portable` hedefleri) ve renderer kod bölme (`React.lazy` + `Suspense`) sonrası ölçümler:
+
+| Bileşen / Kalem | Önce (MiB / Bayt) | Sonra (MiB / Bayt) | Değişim |
+| --- | ---: | ---: | ---: |
+| `dist/win-unpacked` toplamı | 1.399,09 MiB (1.467.053.182 B) | **554,31 MiB** (581.238.370 B) | **−60,4%** |
+| `resources/app.asar` | 569,12 MiB | **58,84 MiB** (61.693.871 B) | **−89,7%** |
+| `resources/bin/imagemagick` | 250,63 MiB | **0 MiB** (isteğe bağlı 11,64 MiB `.7z`) | **−100%** |
+| `resources/app.asar.unpacked` | 210,41 MiB | **173,51 MiB** (181.942.560 B) | **−17,5%** |
+| `locales/` | 48,30 MiB | **1,22 MiB** (`tr.pak`, `en-US.pak`) | **−97,5%** |
+| NSIS kurulum (`files-1.0.0-setup.exe`) | *üretilmedi* | **161,05 MiB** (168.878.192 B / 168,88 MB) | `< 300 MB` hedefi sağlandı |
+| Portable (`files-1.0.0-portable.exe`) | *üretilmedi* | **143,76 MiB** (150.742.613 B / 150,74 MB) | — |
+
+Renderer kod bölme (`TextViewer`/Monaco, `ModelViewer`/Three.js, `PdfViewer`/PDF.js dinamik `import()`):
+- Ana giriş JS (`out/renderer/assets/index-*.js`): **12.232,84 kB** → **2.056,51 kB** (**−83,2%**); ayrılan chunk'lar: `TextViewer` 7.482,53 kB (+ CSS 255,16 kB), `ModelViewer` 1.902,52 kB, `PdfViewer` 796,56 kB.
+- Uygulama başlangıç süresi (`.toolbar` görünür olana dek 3 çalıştırma ortalaması): **1.212 ms** → **731 ms** (**−39,7%**).
+
+Büyük yan araçların paket içi tutma kararı:
+- **`ffmpeg-static` (79,08 MiB)**: Ses/video dönüştürme ve ImageMagick yokken `tif`/`tiff`/`psd` PNG önizlemesi için zorunludur; kaldırılmadı.
+- **`ffprobe-static` (60,14 MiB)**: `src/main/convert/ffprobe.ts` ve `media:probe`, akış türü, codec, çözünürlük, bitrate, örnekleme hızı ve kanal sayısını yapılandırılmış JSON olarak sağlar. `ffmpeg -i` stderr çıktısı kararsız metin ayrıştırması gerektirip alan/doğruluk kaybına yol açacağından işlev kaybı yaratmamak için **kaldırılmadı**; kullanıcı onayı olmadan çıkarılmayacaktır.
+- **`exiftool-vendored.exe` (33,09 MiB)**: Kamera RAW gömülü JPEG önizlemeleri ve Dosya Hakkında metadata/DWG/XMP grupları için zorunludur; kaldırılmadı.
+
+> [!WARNING]
+> **Windows SmartScreen Uyarısı**: `files-1.0.0-setup.exe` ve `files-1.0.0-portable.exe` kod imzalama sertifikası olmadan üretildiğinden Windows kullanıcılarında SmartScreen uyarısı gösterebilir. Dağıtım öncesinde kurumsal/bireysel EV veya Trusted Signing sertifikası ile imzalanması önerilir.
 
 RAW dosyalarında önce ExifTool ile `PreviewImage`, `JpgFromRaw` veya
 `ThumbnailImage` JPEG'i çıkarılır. Bu bulunmazsa ImageMagick denenir; ikisi de
