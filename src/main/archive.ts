@@ -6,7 +6,7 @@ import { path7za } from '7zip-bin'
 import tar from 'tar-stream'
 import yauzl from 'yauzl'
 import type { ArchiveEntry, ArchiveListing } from '../shared/types'
-import { runBinaryExecutable } from './tools/run'
+import { ensureExecutablePermission, runBinaryExecutable } from './tools/run'
 
 export const MAX_ARCHIVE_ENTRIES = 10_000
 export const MAX_COMIC_PAGE_BYTES = 50 * 1024 * 1024
@@ -200,6 +200,12 @@ export function listSevenZipEntries(
   binaryPath = path7za
 ): Promise<ArchiveListing> {
   return new Promise((resolve, reject) => {
+    try {
+      ensureExecutablePermission(binaryPath)
+    } catch (error) {
+      reject(error)
+      return
+    }
     const process = spawn(binaryPath, ['l', '-slt', '-ba', '-sccUTF-8', '--', path], {
       windowsHide: true
     })

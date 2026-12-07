@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import { existsSync } from 'node:fs'
 import { isAbsolute, join, normalize, sep } from 'node:path'
-import { runExecutable } from './run'
+import { ensureExecutablePermission, runExecutable } from './run'
 
 export type ToolId = 'ffmpeg' | 'ffprobe' | 'exiftool' | '7z' | 'magick'
 
@@ -152,7 +152,12 @@ export function resolveToolPath(id: ToolId, runtime: ToolRuntime = {}): string |
       ? resolvePackagedBinaryPath(binaryPath, runtime.resourcesPath ?? '')
       : binaryPath
   if (!resolvedPath) return null
-  return (runtime.fileExists ?? existsSync)(resolvedPath) ? resolvedPath : null
+  const exists = (runtime.fileExists ?? existsSync)(resolvedPath)
+  if (!exists) return null
+  if (!runtime.fileExists) {
+    ensureExecutablePermission(resolvedPath)
+  }
+  return resolvedPath
 }
 
 export function requireToolPath(id: ToolId, runtime: ToolRuntime = {}): string {

@@ -1,4 +1,41 @@
 import { execFile } from 'node:child_process'
+import { accessSync, chmodSync, constants } from 'node:fs'
+
+export interface EnsureExecutablePermissionOptions {
+  platform?: NodeJS.Platform
+  accessSync?: typeof accessSync
+  chmodSync?: typeof chmodSync
+}
+
+// POSIX ortamlarında npm paketinden çıkan ikililerin çalıştırma bitini doğrular ve gerekirse 0o755 verir.
+export function ensureExecutablePermission(
+  binaryPath: string,
+  options: EnsureExecutablePermissionOptions = {}
+): void {
+  if ((options.platform ?? process.platform) === 'win32') return
+
+  const checkAccess = options.accessSync ?? accessSync
+  const applyChmod = options.chmodSync ?? chmodSync
+
+  try {
+    checkAccess(binaryPath, constants.X_OK)
+    return
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : ''
+    if (code !== 'EACCES') return
+  }
+
+  try {
+    applyChmod(binaryPath, 0o755)
+    checkAccess(binaryPath, constants.X_OK)
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    throw new Error(`Çalıştırma izni verilemedi (${binaryPath}): ${detail}`, { cause: error })
+  }
+}
 
 export interface RunOptions {
   timeoutMs?: number
@@ -45,6 +82,12 @@ export function runExecutable(
     return Promise.reject(
       options.signal.reason ?? new DOMException('İşlem iptal edildi.', 'AbortError')
     )
+  }
+
+  try {
+    ensureExecutablePermission(binaryPath)
+  } catch (error) {
+    return Promise.reject(error)
   }
 
   return new Promise((resolve, reject) => {
@@ -106,6 +149,12 @@ export function runBinaryExecutable(
     return Promise.reject(
       options.signal.reason ?? new DOMException('İşlem iptal edildi.', 'AbortError')
     )
+  }
+
+  try {
+    ensureExecutablePermission(binaryPath)
+  } catch (error) {
+    return Promise.reject(error)
   }
 
   return new Promise((resolve, reject) => {

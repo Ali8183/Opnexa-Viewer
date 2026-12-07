@@ -53,7 +53,19 @@ jobs:
         run: npm run lint
 
       - name: Unit tests
-        run: npm test
+        shell: bash
+        run: |
+          set -o pipefail
+          npx vitest run --reporter=verbose 2>&1 | tee unit-test-output.log
+
+      - name: Upload unit test output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4.4.3
+        with:
+          name: unit-test-diagnostics-${{ matrix.os }}
+          if-no-files-found: ignore
+          retention-days: 7
+          path: unit-test-output.log
 
       - name: Build production bundle
         run: npm run build

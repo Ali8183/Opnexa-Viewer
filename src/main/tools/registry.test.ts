@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { resolvePackagedBinaryPath, resolveToolPath, toolRegistry } from './registry'
+import { ensureExecutablePermission } from './run'
 
 let tempDirectory: string
 
@@ -141,5 +142,64 @@ describe('sidecar tool registry', () => {
   it('returns no path for missing binaries or paths outside node_modules', () => {
     expect(resolveToolPath('ffprobe', { packageBinaryPaths: { ffprobe: null } })).toBeNull()
     expect(resolvePackagedBinaryPath('C:\\tools\\ffmpeg.exe', 'C:\\app\\resources')).toBeNull()
+  })
+
+  it('ensures POSIX execute permission on EACCES without affecting win32', () => {
+    let accessCalls = 0
+    let chmodCalls = 0
+    ensureExecutablePermission('/tmp/7za', {
+      platform: 'win32',
+      accessSync: () => {
+        accessCalls += 1
+      },
+      chmodSync: () => {
+        chmodCalls += 1
+      }
+    })
+    expect(accessCalls).toBe(0)
+    expect(chmodCalls).toBe(0)
+
+    let posixChecks = 0
+    let appliedMode = 0
+    ensureExecutablePermission('/tmp/7za', {
+      platform: 'darwin',
+      accessSync: () => {
+        posixChecks += 1
+        if (posixChecks === 1) {
+          throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+        }
+      },
+      chmodSync: (_path, mode) => {
+        appliedMode = Number(mode)
+      }
+    })
+    expect(posixChecks).toBe(2)
+    expect(appliedMode).toBe(0o755)
+
+    expect(() =>
+      ensureExecutablePermission('/tmp/7za', {
+        platform: 'linux',
+        accessSync: () => {
+          throw Object.assign(new Error('permission denied'), { code: 'EACCES' })
+        },
+        chmodSync: () => {
+          throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+        }
+      })
+    ).toThrow(/Çalıştırma izni verilemedi \(\/tmp\/7za\)/)
+
+    let enoentChmodCalls = 0
+    expect(() =>
+      ensureExecutablePermission('/tmp/missing-7za', {
+        platform: 'linux',
+        accessSync: () => {
+          throw Object.assign(new Error('no such file'), { code: 'ENOENT' })
+        },
+        chmodSync: () => {
+          enoentChmodCalls += 1
+        }
+      })
+    ).not.toThrow()
+    expect(enoentChmodCalls).toBe(0)
   })
 })
