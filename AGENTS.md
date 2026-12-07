@@ -22,3 +22,4 @@ Değişiklikleri tamamladıktan sonra çalıştığını doğrula.
 - Çekirdek kodu değiştirmeden yeni viewer eklenebilmesini sağla.
 - Dosyaları yalnızca ana süreçte oku; renderer'a içeriği IPC ile aktar.
 - Açıklamaları Türkçe, kodu ve değişken adlarını İngilizce yaz.
+- Commit iletilerine `Co-authored-by` satırı ekleme.

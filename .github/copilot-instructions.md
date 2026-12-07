@@ -8,3 +8,4 @@
 - Her görev sonunda `TASKS.md` dosyasını güncelle.
 - Bir seferde tek küçük görev yap ve sonunda çalıştığını doğrula.
 - Açıklamaları Türkçe, kodu ve değişken adlarını İngilizce yaz.
+- Commit iletilerine `Co-authored-by` satırı ekleme.

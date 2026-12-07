@@ -234,10 +234,11 @@
     - Çok platformlu hazırlık: `ComponentManager` platform/mimari (`win32-x64`, `darwin-arm64`, `darwin-x64`, `linux-x64`) duyarlı hale getirildi (doğrulanmamış platformlarda `"yapılandırılmadı"` + Hex fallback), `exiftool-vendored` (`.exe`/`.pl`) ve `7zip-bin` platform başına paketlendi, `safeOpen.ts` macOS/Linux uzantılarını (`.app`, `.command`, `.pkg`, `.dmg`, `.sh`, `.desktop`, `.AppImage`, `.run`) engelledi, macOS `open-file` ve menü çubuğu eklendi.
     - `.github/workflows/ci.yml` ve `.github/workflows/release.yml` (sadece `release` job'unda `contents: write`, sabitlenmiş action sürümleri, secrets gerektirmez, draft release + `SHA256SUMS.txt`) eklendi ve `js-yaml` ile doğrulandı.
     - Windows paketleri: `opnexa-viewer-1.0.0-win-x64-setup.exe` (**127,40 MiB** / `133.589.428` bayt, önceki `164,00 MiB`'ye göre **-36,60 MiB / -%22,3**) ve `opnexa-viewer-1.0.0-win-x64-portable.exe` (**114,32 MiB** / `119.870.528` bayt, önceki `146,51 MiB`'ye göre **-32,19 MiB / -%22,0**) üretildi (`dist/SHA256SUMS.txt` güncellendi; NSIS kurulum/açılış/kaldırma ve `44/44` E2E geçti).
+  - Çok platformlu CI doğrulaması: `windows-latest`, `macos-latest` ve `ubuntu-latest` üzerinde `typecheck`, `lint`, `236` birim testi ve Electron E2E testleri yeşil (`ensureExecutablePermission` ile `7za` POSIX yürütme biti düzeltmesi, platforma duyarlı `npm run dev` E2E ve macOS WebGL arka uç seçimi ile).
 
 ## Sırada
 
-- macOS (`darwin-arm64`/`darwin-x64`) ve Linux (`linux-x64`) yerli ortamlarda / CI çalıştırıcılarında kurulum paketi (`dmg`/`zip`/`AppImage`/`deb`) ve gerçek pencere doğrulaması (Windows yerelde çapraz çalıştırılamadığı için GitHub Actions üzerinde test edilecek).
+- macOS (`darwin-arm64`/`darwin-x64`) ve Linux (`linux-x64`) dağıtım paketlerinin (`dmg`/`zip`/`AppImage`/`deb`) GitHub Release iş akışıyla üretilip doğrulanması.
 - macOS (`darwin-arm64`/`darwin-x64`) ile Linux (`linux-x64`) için ImageMagick, Ghostscript ve LibreOffice isteğe bağlı bileşen URL/SHA-256 doğrulamalarının tamamlanması.
 - Disk imajları dışındaki ham imaj dosya sistemi içerik ağaçları (yalnız 7-Zip'in desteklemediği özel FS ayrıştırması).
 - DWG vektör geometrisi, `.blend` tam 3B sahne oluşturma veya DRM'siz e-kitap dışındaki Calibre (`ebook-convert`) dönüşümleri için isteğe bağlı harici bileşen değerlendirmesi.
