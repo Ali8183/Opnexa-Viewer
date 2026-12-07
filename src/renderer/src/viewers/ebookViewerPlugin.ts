@@ -22,9 +22,10 @@ export const EbookViewer: Viewer = {
     if (
       (extension === 'epub' && file.detectedFormat === 'zip') ||
       (extension === 'cbz' && file.detectedFormat === 'zip') ||
-      (extension === 'cbr' && file.mimeType === 'application/vnd.rar')
+      (extension === 'cbr' && file.mimeType === 'application/vnd.rar') ||
+      (file.detectionSource === 'magic' && file.detectedFormat === 'xml')
     ) {
-      return 95
+      return 100
     }
     return file.detectionSource === 'magic' && file.detectedFormat !== 'unknown' ? 90 : 60
   },

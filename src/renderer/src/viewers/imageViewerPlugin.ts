@@ -105,6 +105,7 @@ export const ImageViewer: Viewer = {
   id: 'image',
   displayName: 'ImageViewer',
   canHandle(file) {
+    if (file.mimeType?.toLowerCase() === 'image/vnd.dwg') return 0
     if (file.mimeType?.startsWith('image/')) {
       return file.detectionSource === 'magic' ? 100 : EXTENSION_SCORE
     }

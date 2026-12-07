@@ -39,10 +39,14 @@ export const ModelViewer: Viewer = {
   canHandle(file) {
     const loader = getModelLoader(file)
     if (!loader) return 0
-    return file.detectionSource === 'magic' &&
-      magicFormatToLoader[file.detectedFormat?.toLowerCase() ?? '']
-      ? 100
-      : 60
+    if (
+      file.detectionSource === 'magic' &&
+      (magicFormatToLoader[file.detectedFormat?.toLowerCase() ?? ''] ||
+        (loader === 'collada' && file.detectedFormat === 'xml'))
+    ) {
+      return 100
+    }
+    return 60
   },
   maxBytes: () => 0,
   async loadContent(file: FileInfo, context?: ViewerLoadContext): Promise<ViewerContent> {

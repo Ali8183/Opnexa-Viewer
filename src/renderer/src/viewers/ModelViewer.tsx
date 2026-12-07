@@ -40,6 +40,129 @@ interface LoadedModel {
 const MAX_MODEL_REFERENCES = 64
 const MAX_MODEL_REFERENCE_BYTES = 100 * 1024 * 1024
 
+function decodeDataUri(uri: string): { bytes: Uint8Array; mimeType: string } | null {
+  if (!uri.startsWith('data:')) return null
+  const comma = uri.indexOf(',')
+  if (comma < 0) return null
+  const meta = uri.slice(5, comma)
+  const payload = uri.slice(comma + 1)
+  const mimeType = meta.split(';')[0] || 'application/octet-stream'
+  if (/;base64/i.test(meta)) {
+    const binary = atob(payload)
+    const out = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i)
+    return { bytes: out, mimeType }
+  }
+  return { bytes: new TextEncoder().encode(decodeURIComponent(payload)), mimeType }
+}
+
+function packEmbeddedGltfToGlb(bytes: Uint8Array): ArrayBuffer | null {
+  const json = JSON.parse(new TextDecoder().decode(bytes)) as {
+    buffers?: Array<{ uri?: string; byteLength?: number }>
+    bufferViews?: Array<{ buffer?: number; byteOffset?: number; byteLength?: number }>
+    images?: Array<{ uri?: string; bufferView?: number; mimeType?: string }>
+  }
+  const buffers = json.buffers ?? []
+  const images = json.images ?? []
+  const hasEmbeddedData =
+    buffers.some((b) => typeof b.uri === 'string' && b.uri.startsWith('data:')) ||
+    images.some((img) => typeof img.uri === 'string' && img.uri.startsWith('data:'))
+  if (!hasEmbeddedData) return null
+  // Yalnızca gömülü data: URI tamponları içeren glTF dosyalarını fetch() olmadan GLB'ye dönüştür
+  if (buffers.some((b) => b.uri && !b.uri.startsWith('data:'))) return null
+
+  const binChunks: Uint8Array[] = []
+  const bufferOffsets: number[] = []
+  let totalBinBytes = 0
+  const appendChunk = (chunk: Uint8Array): { offset: number; length: number } => {
+    const pad = (4 - (totalBinBytes % 4)) % 4
+    if (pad > 0) {
+      binChunks.push(new Uint8Array(pad))
+      totalBinBytes += pad
+    }
+    const offset = totalBinBytes
+    binChunks.push(chunk)
+    totalBinBytes += chunk.byteLength
+    return { offset, length: chunk.byteLength }
+  }
+
+  for (let i = 0; i < buffers.length; i += 1) {
+    const uri = buffers[i].uri
+    if (!uri) {
+      bufferOffsets.push(0)
+      continue
+    }
+    const decoded = decodeDataUri(uri)
+    if (!decoded) return null
+    const placed = appendChunk(decoded.bytes)
+    bufferOffsets.push(placed.offset)
+  }
+
+  if (Array.isArray(json.bufferViews)) {
+    for (const view of json.bufferViews) {
+      const idx = view.buffer ?? 0
+      view.buffer = 0
+      view.byteOffset = (view.byteOffset ?? 0) + (bufferOffsets[idx] ?? 0)
+    }
+  }
+
+  for (const img of images) {
+    if (!img.uri || !img.uri.startsWith('data:')) continue
+    const decoded = decodeDataUri(img.uri)
+    if (!decoded) continue
+    const placed = appendChunk(decoded.bytes)
+    json.bufferViews = json.bufferViews ?? []
+    const viewIndex = json.bufferViews.length
+    json.bufferViews.push({
+      buffer: 0,
+      byteOffset: placed.offset,
+      byteLength: placed.length
+    })
+    img.bufferView = viewIndex
+    img.mimeType = img.mimeType ?? decoded.mimeType
+    delete img.uri
+  }
+
+  const endPad = (4 - (totalBinBytes % 4)) % 4
+  if (endPad > 0) {
+    binChunks.push(new Uint8Array(endPad))
+    totalBinBytes += endPad
+  }
+
+  if (totalBinBytes > 0) {
+    json.buffers = [{ byteLength: totalBinBytes }]
+  } else {
+    delete json.buffers
+  }
+
+  const jsonBytesRaw = new TextEncoder().encode(JSON.stringify(json))
+  const jsonPad = (4 - (jsonBytesRaw.byteLength % 4)) % 4
+  const jsonChunkLen = jsonBytesRaw.byteLength + jsonPad
+  const totalGlbLen = 12 + 8 + jsonChunkLen + (totalBinBytes > 0 ? 8 + totalBinBytes : 0)
+
+  const glb = new Uint8Array(totalGlbLen)
+  const view = new DataView(glb.buffer)
+  view.setUint32(0, 0x46546c67, true) // 'glTF'
+  view.setUint32(4, 2, true)
+  view.setUint32(8, totalGlbLen, true)
+  view.setUint32(12, jsonChunkLen, true)
+  view.setUint32(16, 0x4e4f534a, true) // 'JSON'
+  glb.set(jsonBytesRaw, 20)
+  for (let i = 0; i < jsonPad; i += 1) glb[20 + jsonBytesRaw.byteLength + i] = 0x20
+
+  if (totalBinBytes > 0) {
+    let cursor = 20 + jsonChunkLen
+    view.setUint32(cursor, totalBinBytes, true)
+    view.setUint32(cursor + 4, 0x004e4942, true) // 'BIN\0'
+    cursor += 8
+    for (const chunk of binChunks) {
+      glb.set(chunk, cursor)
+      cursor += chunk.byteLength
+    }
+  }
+  return glb.buffer
+}
+
 function decodeReference(uri: string): string {
   const withoutSuffix = uri.split(/[?#]/, 1)[0]
   return decodeURIComponent(withoutSuffix)
@@ -108,6 +231,7 @@ async function loadModel(
   onProgress: (percent: number) => void
 ): Promise<LoadedModel> {
   const assetUrls = new Map<string, string>()
+  const assetBytes = new Map<string, Uint8Array>()
   const createdUrls: string[] = []
   let totalReferenceBytes = 0
   const fetchReference = async (rawUri: string): Promise<void> => {
@@ -125,6 +249,7 @@ async function loadModel(
     if (totalReferenceBytes > MAX_MODEL_REFERENCE_BYTES) {
       throw new RangeError('Modelin harici kaynakları 100 MB sınırını aşıyor.')
     }
+    assetBytes.set(name, content)
     const objectUrl = URL.createObjectURL(
       new Blob([Uint8Array.from(content)], { type: 'application/octet-stream' })
     )
@@ -137,9 +262,9 @@ async function loadModel(
   await Promise.all(initialReferences.map(fetchReference))
   for (const reference of initialReferences) {
     if (!reference.toLowerCase().endsWith('.mtl')) continue
-    const url = assetUrls.get(decodeReference(reference))
-    if (!url) continue
-    const materialText = await fetch(url).then((response) => response.text())
+    const rawMtl = assetBytes.get(decodeReference(reference))
+    if (!rawMtl) continue
+    const materialText = new TextDecoder().decode(rawMtl)
     await Promise.all(collectMaterialReferences(materialText).map(fetchReference))
   }
 
@@ -157,7 +282,13 @@ async function loadModel(
   const buffer = new ArrayBuffer(bytes.byteLength)
   new Uint8Array(buffer).set(bytes)
   switch (extension) {
-    case 'gltf':
+    case 'gltf': {
+      const glbBuffer = packEmbeddedGltfToGlb(bytes)
+      const gltf = await new GLTFLoader(manager).parseAsync(glbBuffer ?? buffer, 'model:/')
+      if (!gltf.scene) throw new Error('glTF dosyasında görüntülenecek sahne yok.')
+      object = gltf.scene
+      break
+    }
     case 'glb': {
       const gltf = await new GLTFLoader(manager).parseAsync(buffer, 'model:/')
       if (!gltf.scene) throw new Error('glTF dosyasında görüntülenecek sahne yok.')
@@ -167,13 +298,9 @@ async function loadModel(
     case 'obj': {
       const text = new TextDecoder().decode(bytes)
       const materialName = initialReferences[0]
-      const materials = materialName
-        ? new MTLLoader(manager).parse(
-            await fetch(assetUrls.get(decodeReference(materialName))!).then((response) =>
-              response.text()
-            ),
-            'model:/'
-          )
+      const materialBytes = materialName ? assetBytes.get(decodeReference(materialName)) : undefined
+      const materials = materialBytes
+        ? new MTLLoader(manager).parse(new TextDecoder().decode(materialBytes), 'model:/')
         : null
       materials?.preload()
       const loader = new OBJLoader(manager)

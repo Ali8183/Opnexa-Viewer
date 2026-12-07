@@ -715,6 +715,11 @@ export type UpdateCheckResult =
       releaseUrl: string
     }
   | {
+      status: 'no-published-release'
+      currentVersion: string
+      releaseUrl: string
+    }
+  | {
       status: 'update-available'
       currentVersion: string
       latestVersion: string

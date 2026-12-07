@@ -13,10 +13,15 @@ describe('Electron security posture & CSP policy', () => {
     expect(body).toMatch(/contextIsolation:\s*true/)
     expect(body).toMatch(/nodeIntegration:\s*false/)
     expect(body).toMatch(/webSecurity:\s*true/)
+    expect(body).toMatch(/devTools:\s*!app\.isPackaged/)
     expect(body).not.toMatch(/sandbox:\s*false/)
     expect(body).not.toMatch(/nodeIntegration:\s*true/)
     expect(body).toContain("return { action: 'deny' }")
     expect(body).not.toContain('shell.openExternal')
+    expect(mainSource).toContain('--remote-debugging-port')
+    expect(mainSource).toContain('--inspect')
+    expect(mainSource).toContain('--inspect-brk')
+    expect(mainSource).toContain('devtools-opened')
   })
 
   it('defines restrictive CSP directives in renderer index.html without unsafe-eval or remote hosts', async () => {

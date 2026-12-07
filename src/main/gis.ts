@@ -239,19 +239,24 @@ export async function inspectGISFile(path: string, file: FileInfo): Promise<Part
     }
   }
   if (extension === 'zip') {
-    const listing = await listZipEntries(path)
-    const bases = new Set(
-      listing.entries
-        .filter((entry) => !entry.isDirectory && extname(entry.name).toLowerCase() === '.shp')
-        .map((entry) => entry.name.slice(0, -4).toLocaleLowerCase())
-    )
-    const hasDbf = listing.entries.some(
-      (entry) =>
-        !entry.isDirectory &&
-        extname(entry.name).toLowerCase() === '.dbf' &&
-        bases.has(entry.name.slice(0, -4).toLocaleLowerCase())
-    )
-    if (hasDbf) return { shapefileArchive: true }
+    try {
+      const listing = await listZipEntries(path)
+      const bases = new Set(
+        listing.entries
+          .filter((entry) => !entry.isDirectory && extname(entry.name).toLowerCase() === '.shp')
+          .map((entry) => entry.name.slice(0, -4).toLocaleLowerCase())
+      )
+      const hasDbf = listing.entries.some(
+        (entry) =>
+          !entry.isDirectory &&
+          extname(entry.name).toLowerCase() === '.dbf' &&
+          bases.has(entry.name.slice(0, -4).toLocaleLowerCase())
+      )
+      if (hasDbf) return { shapefileArchive: true }
+    } catch {
+      // Bozuk veya eksik ZIP dosyaları file:getInfo aşamasını çökertmeden görüntüleyiciye aktarılır
+      return {}
+    }
   }
   return {}
 }

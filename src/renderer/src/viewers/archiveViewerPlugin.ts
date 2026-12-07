@@ -20,25 +20,61 @@ const archiveExtensions = new Set([
   '7z',
   'rar'
 ])
-const specialArchiveExtensions = new Set(['epub', 'cbz', 'cbr', 'kmz', '3mf', 'jar', 'war', 'apk'])
+const specialArchiveExtensions = new Set([
+  'epub',
+  'cbz',
+  'cbr',
+  'kmz',
+  '3mf',
+  'jar',
+  'war',
+  'apk',
+  'npz'
+])
+const archiveMagicMimes = new Set([
+  'application/zip',
+  'application/x-7z-compressed',
+  'application/vnd.rar',
+  'application/x-tar',
+  'application/gzip',
+  'application/x-bzip2',
+  'application/x-xz',
+  'application/zstd',
+  'application/x-lz4',
+  'application/x-lzh-compressed',
+  'application/x-arj'
+])
+const archiveMagicFormats = new Set([
+  'zip',
+  '7z',
+  'rar',
+  'tar',
+  'gz',
+  'bz2',
+  'xz',
+  'zst',
+  'lz4',
+  'arj',
+  'lzh'
+])
 
 export const ArchiveViewer: Viewer = {
   id: 'archive',
   displayName: 'ArchiveViewer',
   canHandle(file) {
-    if (specialArchiveExtensions.has(file.extension.toLowerCase()) || file.shapefileArchive) {
+    const ext = file.extension.toLowerCase()
+    if (specialArchiveExtensions.has(ext) || file.shapefileArchive) {
       return 0
     }
     if (
-      file.mimeType === 'application/zip' ||
-      file.mimeType === 'application/x-7z-compressed' ||
-      file.mimeType === 'application/vnd.rar'
+      (file.mimeType && archiveMagicMimes.has(file.mimeType.toLowerCase())) ||
+      (file.detectedFormat && archiveMagicFormats.has(file.detectedFormat.toLowerCase()))
     ) {
       return file.detectionSource === 'magic' ? 100 : 60
     }
-    if (/\.tar\.gz$/i.test(file.name)) return 60
+    if (/\.(tar\.gz|tgz|tar\.bz2|tbz2|tar\.xz|txz)$/i.test(file.name)) return 60
     if (file.detectionSource === 'magic') return 0
-    return archiveExtensions.has(file.extension.toLowerCase()) ? 60 : 0
+    return archiveExtensions.has(ext) ? 60 : 0
   },
   maxBytes: () => 0,
   render(file: FileInfo, content) {

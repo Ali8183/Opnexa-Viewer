@@ -90,7 +90,7 @@ button:hover {
 
 .text-editor {
   height: calc(100vh - 190px);
-  min-height: 360px;
+  min-height: 220px;
   border: 1px solid var(--ev-c-gray-2);
 }
 
@@ -116,7 +116,7 @@ button:hover {
 
 .image-viewport {
   height: calc(100vh - 180px);
-  min-height: 360px;
+  min-height: 220px;
   overflow: auto;
   display: grid;
   place-items: center;
@@ -141,7 +141,7 @@ button:hover {
 
 .text-editor {
   height: calc(100vh - 190px);
-  min-height: 360px;
+  min-height: 220px;
   border: 1px solid var(--ev-c-gray-2);
 }
 
@@ -167,7 +167,7 @@ button:hover {
 
 .image-viewport {
   height: calc(100vh - 180px);
-  min-height: 360px;
+  min-height: 220px;
   overflow: auto;
   display: grid;
   place-items: center;
@@ -473,7 +473,7 @@ button:hover {
 .office-document-frame {
   width: 100%;
   height: calc(100vh - 190px);
-  min-height: 360px;
+  min-height: 220px;
   border: 1px solid var(--ev-c-gray-2);
   background: white;
 }
@@ -700,7 +700,7 @@ button:hover {
 .ebook-chapter-frame {
   width: 100%;
   height: calc(100vh - 300px);
-  min-height: 420px;
+  min-height: 240px;
   border: 1px solid var(--ev-c-gray-2);
   background: #fff;
 }
@@ -945,6 +945,7 @@ button:hover {
 .tab-item {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 6px;
   border: 1px solid var(--ev-c-gray-2);
   border-radius: 6px;
@@ -1219,6 +1220,8 @@ button:hover {
 .modal-dialog {
   width: 100%;
   max-width: 520px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
   background: var(--color-background-soft);
   border: 1px solid var(--ev-c-gray-2);
   border-radius: 10px;
@@ -1301,6 +1304,8 @@ button:hover {
 }
 
 .copy-btn {
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 2px 8px;
   font-size: 11px;
 }

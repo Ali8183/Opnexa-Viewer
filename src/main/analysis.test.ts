@@ -105,4 +105,52 @@ describe('file analysis helpers', () => {
     expect(info.size).toBe(2000)
     expect(info.magicBytesHex.startsWith('11 11 11')).toBe(true)
   })
+
+  it('splits overlong ASCII/UTF-16LE strings across scratch buffers and caps total extracted bytes at 16 MiB', async () => {
+    // 4096 baytlık tekil dize tampon sınırının ASCII ve UTF-16LE için taşmadan bölündüğünü doğrula
+    const longAscii = Buffer.from('A'.repeat(5000), 'ascii')
+    const longUtf16 = Buffer.from('B'.repeat(4200), 'utf16le')
+    const longPath = join(directory, 'long-strings.bin')
+    await writeFile(longPath, Buffer.concat([longAscii, Buffer.from([0x00, 0xff]), longUtf16]))
+
+    const longRes = await extractFileStrings(longPath, { minLength: 5 })
+    expect(longRes.truncated).toBe(false)
+    expect(longRes.strings).toContainEqual({
+      offset: 0,
+      encoding: 'ASCII',
+      value: 'A'.repeat(4096)
+    })
+    expect(longRes.strings).toContainEqual({
+      offset: 4096,
+      encoding: 'ASCII',
+      value: 'A'.repeat(904)
+    })
+    expect(longRes.strings).toContainEqual({
+      offset: 5002,
+      encoding: 'UTF-16LE',
+      value: 'B'.repeat(4096)
+    })
+    expect(longRes.strings).toContainEqual({
+      offset: 5002 + 4096 * 2,
+      encoding: 'UTF-16LE',
+      value: 'B'.repeat(104)
+    })
+
+    // Sonuç adedi 50.000 sınırının altında kalsa bile 16 MiB toplam bayt tavanının kesme yaptığını doğrula
+    const chunk = Buffer.concat([Buffer.alloc(4096, 0x43), Buffer.from([0x00])])
+    const chunkCount = 4150
+    const cappedBuf = Buffer.allocUnsafe(chunk.length * chunkCount)
+    for (let i = 0; i < chunkCount; i += 1) {
+      chunk.copy(cappedBuf, i * chunk.length)
+    }
+    const cappedPath = join(directory, 'capped-strings.bin')
+    await writeFile(cappedPath, cappedBuf)
+
+    const cappedRes = await extractFileStrings(cappedPath, { minLength: 5 })
+    expect(cappedRes.truncated).toBe(true)
+    expect(cappedRes.strings.length).toBeLessThan(50_000)
+    const totalChars = cappedRes.strings.reduce((sum, item) => sum + item.value.length, 0)
+    expect(totalChars).toBeLessThanOrEqual(16 * 1024 * 1024)
+    expect(totalChars).toBeGreaterThan(15 * 1024 * 1024)
+  })
 })

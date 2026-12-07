@@ -29,7 +29,7 @@ export const ScientificViewer: Viewer = {
     const ext = file.extension.toLowerCase()
     if (file.detectionSource === 'magic') {
       if (file.detectedFormat && scientificMagicFormats.has(file.detectedFormat)) return 95
-      if (file.detectedFormat === 'zip' && ext === 'npz') return 95
+      if (file.detectedFormat === 'zip' && ext === 'npz') return 100
     }
     return scientificExtensions.has(ext) ? 60 : 0
   },

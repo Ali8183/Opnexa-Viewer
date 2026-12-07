@@ -186,6 +186,19 @@ export async function checkForUpdates(
       signal: controller.signal
     })
 
+    if (response.status === 404) {
+      const releaseUrl = validateGitHubReleaseUrl(
+        `https://github.com/${owner}/${repo}/releases`,
+        owner,
+        repo
+      )
+      return {
+        status: 'no-published-release',
+        currentVersion,
+        releaseUrl
+      }
+    }
+
     if (!response.ok) {
       return {
         status: 'error',

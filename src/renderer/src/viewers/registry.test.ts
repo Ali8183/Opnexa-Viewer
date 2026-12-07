@@ -306,4 +306,103 @@ describe('viewer scoring and selection', () => {
     registry.registerViewer(plugin)
     expect(registry.getViewer(makeFileInfo({}))).toBe(plugin)
   })
+
+  it('keeps specialized viewers ahead of TextViewer, ImageViewer, MediaViewer, and ArchiveViewer for overlapping magic bytes', () => {
+    for (const [extension, expected] of [
+      ['kml', 'GISViewer'],
+      ['gpx', 'GISViewer'],
+      ['fb2', 'EbookViewer'],
+      ['dae', 'ModelViewer'],
+      ['plist', 'PlistViewer'],
+      ['xspf', 'PlaylistViewer']
+    ] as const) {
+      expect(
+        getViewer(
+          makeFileInfo({
+            extension,
+            mimeType: 'application/xml',
+            detectedFormat: 'xml',
+            detectionSource: 'magic'
+          })
+        )?.displayName
+      ).toBe(expected)
+    }
+
+    expect(
+      getViewer(
+        makeFileInfo({
+          extension: 'dwg',
+          mimeType: 'image/vnd.dwg',
+          detectedFormat: 'dwg',
+          detectionSource: 'magic'
+        })
+      )?.displayName
+    ).toBe('CadViewer')
+
+    expect(
+      getViewer(
+        makeFileInfo({
+          extension: 'npz',
+          mimeType: 'application/zip',
+          detectedFormat: 'zip',
+          detectionSource: 'magic'
+        })
+      )?.displayName
+    ).toBe('ScientificViewer')
+
+    expect(
+      getViewer(
+        makeFileInfo({
+          extension: 'mts',
+          mimeType: 'text/plain',
+          detectedFormat: 'text',
+          detectionSource: 'content'
+        })
+      )?.displayName
+    ).toBe('TextViewer')
+
+    expect(
+      getViewer(
+        makeFileInfo({
+          extension: 'm3u',
+          mimeType: 'audio/x-mpegurl',
+          detectedFormat: 'm3u',
+          detectionSource: 'extension'
+        })
+      )?.displayName
+    ).toBe('PlaylistViewer')
+
+    expect(
+      getViewer(
+        makeFileInfo({
+          extension: 'vtt',
+          mimeType: 'text/vtt',
+          detectedFormat: 'vtt',
+          detectionSource: 'magic'
+        })
+      )?.displayName
+    ).toBe('SubtitleViewer')
+
+    expect(
+      getViewer(
+        makeFileInfo({
+          extension: 'tar',
+          mimeType: 'application/x-tar',
+          detectedFormat: 'tar',
+          detectionSource: 'magic'
+        })
+      )?.displayName
+    ).toBe('ArchiveViewer')
+
+    expect(
+      getViewer(
+        makeFileInfo({
+          extension: 'zst',
+          mimeType: 'application/zstd',
+          detectedFormat: 'zst',
+          detectionSource: 'magic'
+        })
+      )?.displayName
+    ).toBe('ArchiveViewer')
+  })
 })

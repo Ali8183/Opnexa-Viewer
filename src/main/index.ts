@@ -140,6 +140,34 @@ if (process.env.TEST_USER_DATA_DIR) {
   app.setPath('userData', process.env.TEST_USER_DATA_DIR)
 }
 
+function hasDisallowedDebugFlags(argv: string[], isPackaged: boolean): boolean {
+  if (!isPackaged) return false
+  for (const arg of argv.slice(1)) {
+    const lower = arg.toLowerCase()
+    if (lower === '--inspect-brk' || lower.startsWith('--inspect-brk=')) {
+      return true
+    }
+    if (
+      lower === '--remote-debugging-port' ||
+      (lower.startsWith('--remote-debugging-port=') && lower !== '--remote-debugging-port=0')
+    ) {
+      return true
+    }
+    if (lower === '--inspect' || (lower.startsWith('--inspect=') && lower !== '--inspect=0')) {
+      return true
+    }
+  }
+  return false
+}
+
+const blockedForDebugFlags = hasDisallowedDebugFlags(process.argv, app.isPackaged)
+if (blockedForDebugFlags) {
+  app.commandLine.removeSwitch('remote-debugging-port')
+  app.commandLine.removeSwitch('inspect')
+  app.commandLine.removeSwitch('inspect-brk')
+  app.exit(1)
+}
+
 function getAppLogger(): AppLogger {
   if (!appLogger) {
     appLogger = new AppLogger(join(app.getPath('userData'), 'logs'))
@@ -585,7 +613,8 @@ function createWindow(): void {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
-      webSecurity: true
+      webSecurity: true,
+      devTools: !app.isPackaged
     }
   })
 
@@ -612,7 +641,11 @@ function createWindow(): void {
 }
 
 const skipSingleInstanceLock = process.env.SKIP_SINGLE_INSTANCE_LOCK === '1'
-const gotSingleInstanceLock = skipSingleInstanceLock ? true : app.requestSingleInstanceLock()
+const gotSingleInstanceLock = blockedForDebugFlags
+  ? false
+  : skipSingleInstanceLock
+    ? true
+    : app.requestSingleInstanceLock()
 
 if (!gotSingleInstanceLock) {
   app.quit()
@@ -669,6 +702,21 @@ if (gotSingleInstanceLock) {
       // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
       app.on('browser-window-created', (_, window) => {
         optimizer.watchWindowShortcuts(window)
+        if (app.isPackaged) {
+          window.webContents.on('before-input-event', (event, input) => {
+            if (
+              input.type === 'keyDown' &&
+              (input.code === 'F12' ||
+                (input.code === 'KeyI' &&
+                  ((input.control && input.shift) || (input.meta && input.alt))))
+            ) {
+              event.preventDefault()
+            }
+          })
+          window.webContents.on('devtools-opened', () => {
+            window.webContents.closeDevTools()
+          })
+        }
       })
 
       ipcMain.handle('dialog:openFile', async () => {

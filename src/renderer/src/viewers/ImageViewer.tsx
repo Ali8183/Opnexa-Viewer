@@ -13,10 +13,13 @@ const rawImageExtensions = new Set([
   'cr3',
   'dng',
   'nef',
+  'nrw',
   'orf',
   'pef',
   'raf',
   'rw2',
+  'sr2',
+  'srf',
   'srw'
 ])
 const ffmpegSupportedExtensions = new Set(['tif', 'tiff', 'psd', 'exr'])

@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { cp, mkdtemp, mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { ConversionCache, CacheIdentity } from '../convert/cache'
@@ -40,7 +40,7 @@ export function buildSofficeArgs(
     '--nolockcheck',
     `-env:UserInstallation=${profileUrl}`,
     '--convert-to',
-    'pdf:writer_pdf_Export',
+    'pdf',
     '--outdir',
     outputDirectory,
     inputPath
@@ -66,12 +66,29 @@ export async function convertOfficeFile(
   const workingDirectory = await mkdtemp(join(options.cache.directory, 'libreoffice-'))
   const outputDirectory = join(workingDirectory, 'output')
   const profileDirectory = join(workingDirectory, 'profile')
+  const templateProfileDirectory = join(options.cache.directory, 'libreoffice-profile-template')
   let temporaryOutput: string | null = null
   try {
     await mkdir(outputDirectory, { recursive: true })
-    await mkdir(profileDirectory, { recursive: true })
+    let hasWarmProfile = false
+    try {
+      const templateInfo = await stat(templateProfileDirectory)
+      hasWarmProfile = templateInfo.isDirectory()
+    } catch {
+      hasWarmProfile = false
+    }
+    if (hasWarmProfile) {
+      await cp(templateProfileDirectory, profileDirectory, { recursive: true })
+    } else {
+      await mkdir(profileDirectory, { recursive: true })
+    }
+    await mkdir(join(profileDirectory, 'user'), { recursive: true })
     await writeFile(
       join(profileDirectory, 'registrymodifications.xcu'),
+      LIBREOFFICE_MACRO_DISABLED_PROFILE
+    )
+    await writeFile(
+      join(profileDirectory, 'user', 'registrymodifications.xcu'),
       LIBREOFFICE_MACRO_DISABLED_PROFILE
     )
 
@@ -85,6 +102,9 @@ export async function convertOfficeFile(
         signal: options.signal
       }
     )
+    if (!hasWarmProfile) {
+      await cp(profileDirectory, templateProfileDirectory, { recursive: true }).catch(() => {})
+    }
     options.onProgress?.(95)
 
     const outputName = `${basename(inputPath, extname(inputPath))}.pdf`

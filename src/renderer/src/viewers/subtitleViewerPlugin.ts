@@ -8,7 +8,15 @@ export const SubtitleViewer: Viewer = {
   id: 'subtitle',
   displayName: 'SubtitleViewer',
   canHandle(file: FileInfo) {
-    return subtitleExtensions.has(file.extension.toLowerCase()) ? 60 : 0
+    const ext = file.extension.toLowerCase()
+    if (!subtitleExtensions.has(ext)) return 0
+    if (
+      file.detectionSource === 'magic' &&
+      (file.detectedFormat === 'vtt' || file.mimeType === 'text/vtt')
+    ) {
+      return 100
+    }
+    return 60
   },
   maxBytes: () => 0,
   async loadContent(file): Promise<ViewerContent> {

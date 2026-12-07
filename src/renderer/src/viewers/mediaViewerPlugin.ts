@@ -37,15 +37,27 @@ const mediaExtensions = new Set([
   'wmv'
 ])
 
+const playlistMimeTypes = new Set([
+  'audio/x-mpegurl',
+  'application/vnd.apple.mpegurl',
+  'audio/x-scpls'
+])
+
 export const MediaViewer: Viewer = {
   id: 'media',
   displayName: 'MediaViewer',
   canHandle(file) {
-    if (file.mimeType?.startsWith('audio/') || file.mimeType?.startsWith('video/')) {
+    const ext = file.extension.toLowerCase()
+    const mime = file.mimeType?.toLowerCase() ?? ''
+    if (playlistMimeTypes.has(mime)) return 0
+    if (ext === 'mts' && file.detectionSource === 'content' && file.detectedFormat === 'text') {
+      return 0
+    }
+    if (mime.startsWith('audio/') || mime.startsWith('video/')) {
       return file.detectionSource === 'magic' ? 100 : 60
     }
     if (file.detectionSource === 'magic') return 0
-    return mediaExtensions.has(file.extension.toLowerCase()) ? 60 : 0
+    return mediaExtensions.has(ext) ? 60 : 0
   },
   maxBytes: () => 0,
   render(file, _content, context) {

@@ -101,6 +101,11 @@ describe('GIS file parsing and limits', () => {
     const path = await makeFixture('broken.geojson', '{ broken')
     await expect(openGISFile(path)).rejects.toThrow(/JSON içeriği geçersiz/)
   })
+
+  it('ignores corrupted ZIP headers during GIS inspection so fallback handling works', async () => {
+    const brokenZipPath = await makeFixture('corrupt.zip', Buffer.from('PK\x03\x04broken'))
+    expect(await inspectGISFile(brokenZipPath, makeInfo('corrupt.zip', 'zip'))).toEqual({})
+  })
 })
 
 function makeInfo(name: string, extension: string): FileInfo {

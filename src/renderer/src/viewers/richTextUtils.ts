@@ -131,8 +131,38 @@ export function renderSafeMarkdownHtml(markdown: string): string {
 export function buildSandboxedHtmlPreview(rawHtml: string): string {
   const cleanHtml = DOMPurify.sanitize(rawHtml, {
     USE_PROFILES: { html: true },
-    FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'link', 'meta', 'base'],
-    FORBID_ATTR: ['href', 'srcset']
+    FORBID_TAGS: [
+      'script',
+      'style',
+      'iframe',
+      'object',
+      'embed',
+      'form',
+      'input',
+      'link',
+      'meta',
+      'base',
+      'video',
+      'audio',
+      'source',
+      'track',
+      'svg',
+      'math'
+    ],
+    FORBID_ATTR: [
+      'href',
+      'srcset',
+      'style',
+      'action',
+      'formaction',
+      'poster',
+      'background',
+      'onerror',
+      'onload',
+      'onclick',
+      'onmouseover'
+    ],
+    ALLOW_DATA_ATTR: false
   })
   const parsed = new DOMParser().parseFromString(cleanHtml, 'text/html')
   for (const image of parsed.querySelectorAll<HTMLImageElement>('img[src]')) {
@@ -140,7 +170,7 @@ export function buildSandboxedHtmlPreview(rawHtml: string): string {
       image.removeAttribute('src')
     }
   }
-  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"><main>${parsed.body.innerHTML}</main>`
+  return `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'"><main>${parsed.body.innerHTML}</main>`
 }
 
 export function joinNotebookLines(value: string | string[] | undefined): string {

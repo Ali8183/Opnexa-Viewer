@@ -13,7 +13,9 @@ import type {
 
 export const MAX_ANALYSIS_CHUNK_BYTES = 256 * 1024
 export const MAX_STRINGS_RESULTS = 50_000
-const STREAM_BUFFER_BYTES = 256 * 1024
+const MAX_STRINGS_TOTAL_BYTES = 16 * 1024 * 1024
+const MAX_SINGLE_STRING_BYTES = 4096
+const STREAM_BUFFER_BYTES = 1024 * 1024
 const SEARCH_BUFFER_BYTES = 1024 * 1024
 const HIGH_ENTROPY_THRESHOLD = 7.5
 
@@ -190,41 +192,49 @@ export async function extractFileStrings(
     const results: ExtractedString[] = []
     let truncated = false
     let scannedBytes = 0
+    let totalResultBytes = 0
 
-    let asciiRun = ''
+    // V8 ConsString yığın taşmasını önlemek için sabit bayt tamponları kullanılır
+    const asciiScratch = Buffer.allocUnsafe(MAX_SINGLE_STRING_BYTES)
+    let asciiLen = 0
     let asciiStart = 0
 
     // UTF-16LE iki hizalama (çift ve tek offset) için ayrı durum makinesi
-    const utf16Runs = ['', '']
+    const utf16Scratch = [
+      Buffer.allocUnsafe(MAX_SINGLE_STRING_BYTES),
+      Buffer.allocUnsafe(MAX_SINGLE_STRING_BYTES)
+    ]
+    const utf16Lens = [0, 0]
     const utf16Starts = [0, 0]
     const utf16PendingLow = [-1, -1]
     const utf16PendingOffset = [0, 0]
 
-    const pushResult = (entry: ExtractedString): boolean => {
-      if (results.length >= maxResults) {
+    const pushResult = (offset: number, encoding: 'ASCII' | 'UTF-16LE', value: string): boolean => {
+      if (
+        results.length >= maxResults ||
+        totalResultBytes + value.length > MAX_STRINGS_TOTAL_BYTES
+      ) {
         truncated = true
         return false
       }
-      results.push(entry)
-      return results.length < maxResults
+      totalResultBytes += value.length
+      results.push({ offset, encoding, value })
+      return results.length < maxResults && totalResultBytes < MAX_STRINGS_TOTAL_BYTES
     }
 
     const flushAscii = (): void => {
-      if (asciiRun.length >= minLength && !truncated) {
-        pushResult({ offset: asciiStart, encoding: 'ASCII', value: asciiRun })
+      if (asciiLen >= minLength && !truncated) {
+        pushResult(asciiStart, 'ASCII', asciiScratch.toString('latin1', 0, asciiLen))
       }
-      asciiRun = ''
+      asciiLen = 0
     }
 
     const flushUtf16 = (phase: number): void => {
-      if (utf16Runs[phase].length >= minLength && !truncated) {
-        pushResult({
-          offset: utf16Starts[phase],
-          encoding: 'UTF-16LE',
-          value: utf16Runs[phase]
-        })
+      const len = utf16Lens[phase]
+      if (len >= minLength && !truncated) {
+        pushResult(utf16Starts[phase], 'UTF-16LE', utf16Scratch[phase].toString('latin1', 0, len))
       }
-      utf16Runs[phase] = ''
+      utf16Lens[phase] = 0
     }
 
     const buffer = Buffer.allocUnsafe(STREAM_BUFFER_BYTES)
@@ -240,13 +250,15 @@ export async function extractFileStrings(
         const absOffset = scannedBytes + i
 
         if (isPrintableAscii(byte)) {
-          if (asciiRun.length === 0) asciiStart = absOffset
-          if (asciiRun.length < 4096) {
-            asciiRun += String.fromCharCode(byte)
+          if (asciiLen === 0) asciiStart = absOffset
+          if (asciiLen < MAX_SINGLE_STRING_BYTES) {
+            asciiScratch[asciiLen] = byte
+            asciiLen += 1
           } else {
             flushAscii()
             asciiStart = absOffset
-            asciiRun = String.fromCharCode(byte)
+            asciiScratch[0] = byte
+            asciiLen = 1
           }
         } else {
           flushAscii()
@@ -258,15 +270,17 @@ export async function extractFileStrings(
         // Önce diğer fazın bekleyen düşük baytı varsa birleştir
         if (utf16PendingLow[otherPhase] >= 0) {
           if (byte === 0x00) {
-            if (utf16Runs[otherPhase].length === 0) {
+            if (utf16Lens[otherPhase] === 0) {
               utf16Starts[otherPhase] = utf16PendingOffset[otherPhase]
             }
-            if (utf16Runs[otherPhase].length < 4096) {
-              utf16Runs[otherPhase] += String.fromCharCode(utf16PendingLow[otherPhase])
+            if (utf16Lens[otherPhase] < MAX_SINGLE_STRING_BYTES) {
+              utf16Scratch[otherPhase][utf16Lens[otherPhase]] = utf16PendingLow[otherPhase]
+              utf16Lens[otherPhase] += 1
             } else {
               flushUtf16(otherPhase)
               utf16Starts[otherPhase] = utf16PendingOffset[otherPhase]
-              utf16Runs[otherPhase] = String.fromCharCode(utf16PendingLow[otherPhase])
+              utf16Scratch[otherPhase][0] = utf16PendingLow[otherPhase]
+              utf16Lens[otherPhase] = 1
             }
           } else {
             flushUtf16(otherPhase)
@@ -287,7 +301,7 @@ export async function extractFileStrings(
 
       scannedBytes += bytesRead
       iterations += 1
-      if (iterations % 8 === 0) await yieldToEventLoop()
+      if (iterations % 4 === 0) await yieldToEventLoop()
     }
 
     if (!truncated) {

@@ -25,7 +25,7 @@ function buildSandboxedEmailHtml(rawHtml: string): string {
       image.removeAttribute('src')
     }
   }
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline';"><style>body{font-family:system-ui,sans-serif;padding:16px;color:#1b1f24;background:#fff;margin:0;word-break:break-word;}img{max-width:100%;}</style></head><body>${parsed.body.innerHTML}</body></html>`
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>body{font-family:system-ui,sans-serif;padding:16px;color:#1b1f24;background:#fff;margin:0;word-break:break-word;}img{max-width:100%;}</style></head><body>${parsed.body.innerHTML}</body></html>`
 }
 
 export function LegacyFormatView({

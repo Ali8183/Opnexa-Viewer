@@ -17,7 +17,7 @@ export const CadViewer: Viewer = {
         file.detectedFormat === 'step' ||
         file.detectedFormat === 'dxf')
     ) {
-      return 95
+      return 100
     }
     return cadExtensions.has(ext) ? 60 : 0
   },

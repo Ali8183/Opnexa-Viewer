@@ -125,6 +125,28 @@ describe('updateCheck & allowlisted release opener', () => {
     expect(oversized.status).toBe('error')
   })
 
+  it('returns no-published-release with allowlisted releaseUrl on HTTP 404', async () => {
+    // Henüz yayımlanmış sürüm yokken GitHub 404 yanıtı hata yerine no-published-release döndürmeli
+    const notFoundApi = await startMockApi((_url, res) => {
+      res.writeHead(404, { 'content-type': 'application/json' })
+      res.end(JSON.stringify({ message: 'Not Found' }))
+    })
+
+    const result = await checkForUpdates({
+      owner: 'example-org',
+      repo: 'Opnexa-Viewer',
+      currentVersion: '1.0.0',
+      apiBaseUrl: notFoundApi,
+      allowedHosts: new Set(['127.0.0.1'])
+    })
+
+    expect(result).toEqual({
+      status: 'no-published-release',
+      currentVersion: '1.0.0',
+      releaseUrl: 'https://github.com/example-org/Opnexa-Viewer/releases'
+    })
+  })
+
   it('aborts timed-out update requests cleanly', async () => {
     const slowApi = await startMockApi(() => {
       // Kasten yanıt döndürmez

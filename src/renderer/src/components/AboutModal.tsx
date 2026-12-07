@@ -104,6 +104,9 @@ export function AboutModal({
                 {updateResult.status === 'up-to-date' && (
                   <p>{t('about.upToDate', { version: updateResult.currentVersion })}</p>
                 )}
+                {updateResult.status === 'no-published-release' && (
+                  <p>{t('about.noPublishedRelease', { version: updateResult.currentVersion })}</p>
+                )}
                 {updateResult.status === 'error' && (
                   <p className="error-message">{updateResult.message}</p>
                 )}

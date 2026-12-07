@@ -8,7 +8,18 @@ export const PlaylistViewer: Viewer = {
   id: 'playlist',
   displayName: 'PlaylistViewer',
   canHandle(file: FileInfo) {
-    return playlistExtensions.has(file.extension.toLowerCase()) ? 60 : 0
+    const ext = file.extension.toLowerCase()
+    if (!playlistExtensions.has(ext)) return 0
+    if (
+      file.detectionSource === 'magic' &&
+      (file.detectedFormat === 'xml' ||
+        file.mimeType === 'audio/x-mpegurl' ||
+        file.mimeType === 'audio/x-scpls' ||
+        file.mimeType === 'application/vnd.apple.mpegurl')
+    ) {
+      return 100
+    }
+    return 80
   },
   maxBytes: () => 0,
   async loadContent(file): Promise<ViewerContent> {

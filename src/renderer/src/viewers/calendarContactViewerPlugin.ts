@@ -7,8 +7,17 @@ export const CalendarContactViewer: Viewer = {
   displayName: 'CalendarContactViewer',
   canHandle(file: FileInfo) {
     const ext = file.extension.toLowerCase()
-    if (ext === 'ics' || ext === 'vcf') return 60
-    return 0
+    if (ext !== 'ics' && ext !== 'vcf') return 0
+    if (
+      file.detectionSource === 'magic' &&
+      (file.detectedFormat === 'ics' ||
+        file.detectedFormat === 'vcf' ||
+        file.mimeType === 'text/calendar' ||
+        file.mimeType === 'text/vcard')
+    ) {
+      return 100
+    }
+    return 60
   },
   maxBytes: () => 0,
   async loadContent(file): Promise<ViewerContent> {

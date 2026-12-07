@@ -237,6 +237,10 @@
     - `.github/workflows/ci.yml` ve `.github/workflows/release.yml` (sadece `release` job'unda `contents: write`, sabitlenmiş action sürümleri, secrets gerektirmez, draft release + `SHA256SUMS.txt`) eklendi ve `js-yaml` ile doğrulandı.
     - Windows paketleri: `opnexa-viewer-1.0.0-win-x64-setup.exe` (**127,40 MiB** / `133.589.428` bayt, önceki `164,00 MiB`'ye göre **-36,60 MiB / -%22,3**) ve `opnexa-viewer-1.0.0-win-x64-portable.exe` (**114,32 MiB** / `119.870.528` bayt, önceki `146,51 MiB`'ye göre **-32,19 MiB / -%22,0**) üretildi (`dist/SHA256SUMS.txt` güncellendi; NSIS kurulum/açılış/kaldırma ve `44/44` E2E geçti).
   - Çok platformlu CI doğrulaması: `windows-latest`, `macos-latest` ve `ubuntu-latest` üzerinde `typecheck`, `lint`, `236` birim testi ve Electron E2E testleri yeşil (`ensureExecutablePermission` ile `7za` POSIX yürütme biti düzeltmesi, platforma duyarlı `npm run dev` E2E ve macOS WebGL arka uç seçimi ile).
+  - Kapsamlı Biçim Matrisi ve Uygulama Geneli Denetim:
+    - Kurulu paketli `OpnexaViewer.exe` üzerinde **342** matris kaydı (**318** üretilebilir format + `39/39` görüntüleyici eklentisi) ve bozuk/kesik dosya fallback doğrulaması tamamlandı ([`docs/FORMAT_TEST_REPORT.md`](docs/FORMAT_TEST_REPORT.md)); arşiv, GIS, CAD, 3B model, görsel, medya, bilimsel, takvim, plist ve altyazı yönlendirme/eklenti düzeltmeleri uygulandı.
+    - Uygulama geneli denetim ([`docs/APP_AUDIT.md`](docs/APP_AUDIT.md)) tamamlandı: `1 GB` binary `Strings` V8 `ConsString` OOM çökmesi (`src/main/analysis.ts`) sabit `Buffer` taramasıyla giderildi (`470 ms`); paketli uygulamada `devTools: !app.isPackaged`, `--remote-debugging-port`/`--inspect`/`--inspect-brk` engeli ve `F12`/`Ctrl+Shift+I` koruması (`src/main/index.ts`, `src/main/security.test.ts`) eklendi; gerçek `api.github.com` 404 yanıtı için `'no-published-release'` kullanıcı dostu mesajı (`src/main/updateCheck.ts`, `AboutModal.tsx`, `i18n.ts`), HTML sandbox `style` sertleştirmesi (`richTextUtils.ts`, `LegacyFormatView.tsx`) ve `200%` DPI modal/kopyala düğmesi düzen düzeltmeleri (`main.css`) yapıldı.
+    - Çoklu işletim sistemi paket kurulum/çalıştırma duman testleri için [`.github/workflows/smoke.yml`](.github/workflows/smoke.yml) (`windows-latest` NSIS/Portable, `ubuntu-latest` AppImage/Xvfb, `macos-latest` DMG) eklendi ve yerel Windows akışında doğrulandı.
 
 ## Sırada
 
@@ -261,18 +265,23 @@
   için HEIC *kodlama* (encode) delegate'i yer almaz (`no encode delegate`).
   RAW dosyalarının tamamında gömülü JPEG önizlemesi bulunmaz; Ghostscript
   isteğe bağlı bileşeni ise ilk açılışta kullanıcı onayıyla indirilir.
-- MOBI/AZW3/KF8 desteği parser'ın sağladığı bölüm HTML/metni ve içindekilerle
-  sınırlıdır; DRM korumalı dosyalar güvenlik ve teknik kısıt nedeniyle açılmaz,
-  açık uyarı gösterilir.
+- MOBI/AZW3/KF8 ve EPUB desteği DRM'siz içeriklerle sınırlıdır; DRM korumalı
+  e-kitaplar güvenlik ve teknik kısıt nedeniyle açılmaz, açık uyarı gösterilir.
+- Parola veya şifreleme korumalı dosyalar (parolalı PDF, şifreli ZIP/RAR/7z
+  arşivleri, şifreli `.mdb`/`.accdb` veritabanları ve şifreli Office belgeleri)
+  çözülemez; uygulama parola istemi yerine açıklayıcı hata mesajı ve Hex
+  analiz görünümü sunar.
 - Ses/video yerel oynatma desteği Electron/Chromium build'ine ve medya codec'ine
   bağlıdır; desteklenmeyen türlerde FFmpeg dönüştürmesi sunulur.
 - HexViewer içinde dosya metin dizelerinin çıkarımı, entropi ve hash analizi
   eklendi; ancak `.exe`/`.elf` dışındaki sıkıştırılmış ikili içindeki sembollerin
   tam sembol çözümü (PDB/DWARF) kapsam dışıdır.
 - DWG vektör geometrisi doğrudan çizilmez (yalnızca sürüm başlığı, gömülü
-  küçük resim ve ExifTool metadata gösterilir); `.blend` dosyalarında tam 3B
-  sahne değil başlık/küçük resim/blok yapısı ve şifresiz `.mdb`/`.accdb`
-  veritabanlarında salt okunur tablolar gösterilir.
+  küçük resim ve ExifTool metadata gösterilir); STEP/IGES/BREP 3B üçgenleştirme
+  (`occt-import-js`) büyük/karmaşık B-Rep montajlarında dosya boyutu ve
+  zaman aşımı sınırlarına tabidir. `.blend` dosyalarında tam 3B sahne değil
+  başlık/küçük resim/blok yapısı ve şifresiz `.mdb`/`.accdb` veritabanlarında
+  salt okunur tablolar gösterilir.
 - Sıkıştırılmış veya çok-parçalı (encapsulated JPEG/JPEG2000) DICOM piksel
   verileri henüz dekode edilmez; yalnızca sıkıştırılmamış 8/16-bit piksel
   verisi çizilir.

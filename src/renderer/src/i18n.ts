@@ -15,6 +15,8 @@ export const translations = {
     'about.checkUpdates': 'Güncellemeleri denetle',
     'about.checkingUpdates': 'Denetleniyor…',
     'about.upToDate': 'Uygulama güncel ({version}).',
+    'about.noPublishedRelease':
+      'Henüz yayınlanmış bir sürüm bulunamadı; mevcut sürüm ({version}) etkin.',
     'about.updateAvailable': 'Yeni sürüm mevcut: {version}',
     'about.openDownloadPage': 'İndirme sayfasını aç',
     'tabs.listLabel': 'Açık dosyalar',
@@ -107,6 +109,8 @@ export const translations = {
     'about.checkUpdates': 'Check for updates',
     'about.checkingUpdates': 'Checking…',
     'about.upToDate': 'Up to date ({version}).',
+    'about.noPublishedRelease':
+      'No published release found yet; current version ({version}) is active.',
     'about.updateAvailable': 'Update available: {version}',
     'about.openDownloadPage': 'Open download page',
     'tabs.listLabel': 'Open files',

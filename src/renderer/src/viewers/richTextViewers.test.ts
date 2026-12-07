@@ -52,6 +52,21 @@ describe('Rich text, markup, notebook, log, diff, tree and PostScript plugins', 
     expect(doc.toLowerCase()).not.toContain('onclick')
   })
 
+  it('strips <style>, inline style=, data-* attributes and enforces base-uri/form-action CSP', () => {
+    // Stil sızıntısı ve data-* özniteliklerinin temizlenip CSP direktiflerinin eklendiğini doğrula
+    const doc = buildSandboxedHtmlPreview(
+      '<style>body{background:url(https://evil.test/track.png)}</style><div style="color:red" data-secret="token" data-track="1">Temiz</div>'
+    )
+    expect(doc).toContain("base-uri 'none'")
+    expect(doc).toContain("form-action 'none'")
+    expect(doc.toLowerCase()).not.toContain('<style')
+    expect(doc).not.toContain('style=')
+    expect(doc).not.toContain('data-secret')
+    expect(doc).not.toContain('data-track')
+    expect(doc).not.toContain('https://evil.test')
+    expect(doc).toContain('<div>Temiz</div>')
+  })
+
   it('parses valid Jupyter notebooks and reports malformed JSON cleanly', () => {
     const valid = parseNotebookCells(
       JSON.stringify({
