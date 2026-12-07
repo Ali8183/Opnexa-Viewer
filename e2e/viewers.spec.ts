@@ -23,21 +23,47 @@ import { convertOfficeFile } from '../src/main/office/conversion'
 
 const root = resolve('.')
 const screenshots = join(root, 'e2e-screenshots')
-const electronLaunchGpuArgs =
-  process.platform === 'darwin'
-    ? [
-        '--use-gl=angle',
-        '--use-angle=swiftshader-webgl',
-        '--enable-unsafe-swiftshader',
-        '--disable-gpu-sandbox',
-        '--ignore-gpu-blocklist'
-      ]
-    : [
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-unsafe-swiftshader',
-        '--ignore-gpu-blocklist'
-      ]
+const electronLaunchGpuArgs = [
+  '--use-gl=angle',
+  '--use-angle=swiftshader',
+  '--enable-unsafe-swiftshader',
+  '--ignore-gpu-blocklist'
+]
+const darwinGpuArgCandidates: string[][] = [
+  [
+    '--disable-features=SkiaGraphite',
+    '--use-gl=angle',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--disable-gpu-sandbox',
+    '--ignore-gpu-blocklist'
+  ],
+  ['--disable-features=SkiaGraphite', '--use-gl=angle', '--use-angle=gl', '--ignore-gpu-blocklist'],
+  [
+    '--disable-features=SkiaGraphite',
+    '--use-gl=angle',
+    '--use-angle=metal',
+    '--ignore-gpu-blocklist'
+  ],
+  [
+    '--disable-features=SkiaGraphite',
+    '--in-process-gpu',
+    '--use-gl=angle',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--ignore-gpu-blocklist'
+  ],
+  [
+    '--disable-gpu',
+    '--disable-features=SkiaGraphite',
+    '--use-gl=angle',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--disable-gpu-sandbox',
+    '--ignore-gpu-blocklist'
+  ],
+  ['--ignore-gpu-blocklist']
+]
 const appRequire = createRequire(join(root, 'package.json'))
 const imageMagickRuntime = { projectRoot: root, platform: 'win32', arch: 'x64' } as const
 const hasLocalMagick = existsSync(join(root, 'resources', 'bin', 'imagemagick', 'magick.exe'))
@@ -442,31 +468,82 @@ endsolid triangle
       : {})
   }
   delete launchEnv.ELECTRON_RUN_AS_NODE
-  app = await electron.launch({
-    args: [...electronLaunchGpuArgs, join(root, 'out', 'main', 'index.js')],
-    env: launchEnv
-  })
-  app.process().stdout?.on('data', (chunk: Buffer) => {
-    electronOutput = `${electronOutput}${chunk.toString('utf8')}`.slice(-8000)
-  })
-  app.process().stderr?.on('data', (chunk: Buffer) => {
-    electronOutput = `${electronOutput}${chunk.toString('utf8')}`.slice(-8000)
-  })
+  const gpuCandidates =
+    process.platform === 'darwin' ? darwinGpuArgCandidates : [electronLaunchGpuArgs]
+
+  for (let index = 0; index < gpuCandidates.length; index += 1) {
+    const candidateArgs = gpuCandidates[index]
+    const isLastCandidate = index === gpuCandidates.length - 1
+    electronOutput = ''
+    const candidateApp = await electron.launch({
+      args: [...candidateArgs, join(root, 'out', 'main', 'index.js')],
+      env: launchEnv
+    })
+    candidateApp.process().stdout?.on('data', (chunk: Buffer) => {
+      electronOutput = `${electronOutput}${chunk.toString('utf8')}`.slice(-8000)
+    })
+    candidateApp.process().stderr?.on('data', (chunk: Buffer) => {
+      electronOutput = `${electronOutput}${chunk.toString('utf8')}`.slice(-8000)
+    })
+
+    let candidatePage: Page
+    try {
+      candidatePage = await candidateApp.firstWindow()
+    } catch (error) {
+      await candidateApp.close().catch(() => {})
+      if (!isLastCandidate) continue
+      throw new Error(
+        `Electron penceresi açılamadı: ${error instanceof Error ? error.message : String(error)}\n${electronOutput}`,
+        { cause: error }
+      )
+    }
+
+    if (process.platform === 'darwin') {
+      const hasWebGl = await candidatePage
+        .evaluate(() => {
+          const canvas = document.createElement('canvas')
+          return Boolean(
+            canvas.getContext('webgl2') ??
+            canvas.getContext('webgl') ??
+            canvas.getContext('experimental-webgl')
+          )
+        })
+        .catch(() => false)
+
+      if (hasWebGl) {
+        console.log('[E2E macOS WebGL] active args:', candidateArgs.join(' '))
+        app = candidateApp
+        page = candidatePage
+        break
+      }
+
+      if (!isLastCandidate) {
+        await candidateApp.close().catch(() => {})
+        continue
+      }
+
+      const gpuStatus = await candidateApp
+        .evaluate(({ app: electronApp }) => electronApp.getGPUFeatureStatus())
+        .catch(() => null)
+      console.error('[E2E macOS WebGL] no candidate worked. gpuStatus:', gpuStatus, electronOutput)
+    }
+
+    app = candidateApp
+    page = candidatePage
+    break
+  }
+
+  consoleErrors.length = 0
   app.process().on('exit', (code, signal) => {
+    if (process.platform === 'darwin' && !closingApp) {
+      electronOutput = `${electronOutput}\n[exit code=${code} signal=${signal}]`.slice(-8000)
+    }
     if (process.env.RUN_REAL_LO_E2E === '1' && !closingApp) {
       consoleErrors.push(
         `Electron exited during opt-in LibreOffice E2E (code=${code}, signal=${signal}).\n${electronOutput}`
       )
     }
   })
-  try {
-    page = await app.firstWindow()
-  } catch (error) {
-    throw new Error(
-      `Electron penceresi açılamadı: ${error instanceof Error ? error.message : String(error)}\n${electronOutput}`,
-      { cause: error }
-    )
-  }
   page.on('console', (message) => {
     if (message.type() === 'error') {
       const text = message.text()
