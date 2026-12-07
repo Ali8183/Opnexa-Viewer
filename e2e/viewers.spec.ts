@@ -23,6 +23,21 @@ import { convertOfficeFile } from '../src/main/office/conversion'
 
 const root = resolve('.')
 const screenshots = join(root, 'e2e-screenshots')
+const electronLaunchGpuArgs =
+  process.platform === 'darwin'
+    ? [
+        '--use-gl=angle',
+        '--use-angle=swiftshader-webgl',
+        '--enable-unsafe-swiftshader',
+        '--disable-gpu-sandbox',
+        '--ignore-gpu-blocklist'
+      ]
+    : [
+        '--use-gl=angle',
+        '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader',
+        '--ignore-gpu-blocklist'
+      ]
 const appRequire = createRequire(join(root, 'package.json'))
 const imageMagickRuntime = { projectRoot: root, platform: 'win32', arch: 'x64' } as const
 const hasLocalMagick = existsSync(join(root, 'resources', 'bin', 'imagemagick', 'magick.exe'))
@@ -428,13 +443,7 @@ endsolid triangle
   }
   delete launchEnv.ELECTRON_RUN_AS_NODE
   app = await electron.launch({
-    args: [
-      '--use-gl=angle',
-      '--use-angle=swiftshader',
-      '--enable-unsafe-swiftshader',
-      '--ignore-gpu-blocklist',
-      join(root, 'out', 'main', 'index.js')
-    ],
+    args: [...electronLaunchGpuArgs, join(root, 'out', 'main', 'index.js')],
     env: launchEnv
   })
   app.process().stdout?.on('data', (chunk: Buffer) => {
@@ -1498,13 +1507,7 @@ test('real LibreOffice converts Turkish DOCX and DOC into PDF rendered in PdfVie
     }
     delete loEnv.ELECTRON_RUN_AS_NODE
     loApp = await electron.launch({
-      args: [
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-unsafe-swiftshader',
-        '--ignore-gpu-blocklist',
-        join(root, 'out', 'main', 'index.js')
-      ],
+      args: [...electronLaunchGpuArgs, join(root, 'out', 'main', 'index.js')],
       env: loEnv
     })
     const loPage = await loApp.firstWindow()
@@ -1596,13 +1599,7 @@ test('real FFmpeg LGPL downloads from official BtbN release and converts AVI and
     }
     delete ffEnv.ELECTRON_RUN_AS_NODE
     ffApp = await electron.launch({
-      args: [
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-unsafe-swiftshader',
-        '--ignore-gpu-blocklist',
-        join(root, 'out', 'main', 'index.js')
-      ],
+      args: [...electronLaunchGpuArgs, join(root, 'out', 'main', 'index.js')],
       env: ffEnv
     })
     const ffPage = await ffApp.firstWindow()
