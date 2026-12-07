@@ -429,7 +429,8 @@ endsolid triangle
   delete launchEnv.ELECTRON_RUN_AS_NODE
   app = await electron.launch({
     args: [
-      '--use-gl=swiftshader',
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
       '--enable-unsafe-swiftshader',
       '--ignore-gpu-blocklist',
       join(root, 'out', 'main', 'index.js')
@@ -1018,15 +1019,23 @@ test('HexViewer analysis tabs extract strings, plot entropy chart, and compute f
 test('npm run dev starts Electron cleanly even when ELECTRON_RUN_AS_NODE=1 is set', async () => {
   const devUserDataDir = join(fixtureDirectory, 'dev-user-data')
   await mkdir(devUserDataDir, { recursive: true })
-  const child = spawn('cmd.exe', ['/d', '/s', '/c', 'npm', 'run', 'dev'], {
-    cwd: root,
-    env: {
-      ...process.env,
-      ELECTRON_RUN_AS_NODE: '1',
-      TEST_USER_DATA_DIR: devUserDataDir,
-      SKIP_SINGLE_INSTANCE_LOCK: '1'
-    }
-  })
+  const isWindows = process.platform === 'win32'
+  const devEnv = {
+    ...process.env,
+    ELECTRON_RUN_AS_NODE: '1',
+    TEST_USER_DATA_DIR: devUserDataDir,
+    SKIP_SINGLE_INSTANCE_LOCK: '1'
+  }
+  const child = isWindows
+    ? spawn('cmd.exe', ['/d', '/s', '/c', 'npm', 'run', 'dev'], {
+        cwd: root,
+        env: devEnv
+      })
+    : spawn('npm', ['run', 'dev'], {
+        cwd: root,
+        detached: true,
+        env: devEnv
+      })
   let combinedOutput = ''
   const stripAnsi = (value: string): string =>
     value.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '')
@@ -1045,10 +1054,14 @@ test('npm run dev starts Electron cleanly even when ELECTRON_RUN_AS_NODE=1 is se
     expect(child.exitCode).toBeNull()
   } finally {
     if (child.pid) {
-      if (process.platform === 'win32') {
+      if (isWindows) {
         spawnSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' })
       } else {
-        child.kill('SIGTERM')
+        try {
+          process.kill(-child.pid, 'SIGTERM')
+        } catch {
+          child.kill('SIGTERM')
+        }
       }
     }
   }
@@ -1486,7 +1499,8 @@ test('real LibreOffice converts Turkish DOCX and DOC into PDF rendered in PdfVie
     delete loEnv.ELECTRON_RUN_AS_NODE
     loApp = await electron.launch({
       args: [
-        '--use-gl=swiftshader',
+        '--use-gl=angle',
+        '--use-angle=swiftshader',
         '--enable-unsafe-swiftshader',
         '--ignore-gpu-blocklist',
         join(root, 'out', 'main', 'index.js')
@@ -1583,7 +1597,8 @@ test('real FFmpeg LGPL downloads from official BtbN release and converts AVI and
     delete ffEnv.ELECTRON_RUN_AS_NODE
     ffApp = await electron.launch({
       args: [
-        '--use-gl=swiftshader',
+        '--use-gl=angle',
+        '--use-angle=swiftshader',
         '--enable-unsafe-swiftshader',
         '--ignore-gpu-blocklist',
         join(root, 'out', 'main', 'index.js')
