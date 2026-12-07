@@ -17,6 +17,7 @@ const runtime: ToolRuntime = {
   platform: 'win32',
   arch: 'x64'
 }
+const hasLocalMagick = process.platform === 'win32' && Boolean(resolveToolPath('magick', runtime))
 
 describe('ImageMagick integration', () => {
   let directory: string
@@ -76,75 +77,87 @@ describe('ImageMagick integration', () => {
     )
   })
 
-  it('counts and converts multiple TIFF pages independently into cache files', async () => {
-    const binaryPath = resolveToolPath('magick', runtime)
-    if (!binaryPath) throw new Error('ImageMagick Windows x64 fixture is unavailable.')
-    const { env } = getImageMagickEnvironment(runtime)
-    const first = join(directory, 'first.png')
-    const second = join(directory, 'second.png')
-    const tiff = join(directory, 'multiple.tiff')
-    await runExecutable(binaryPath, ['-size', '16x12', 'xc:red', first], { env })
-    await runExecutable(binaryPath, ['-size', '16x12', 'xc:blue', second], { env })
-    await runExecutable(binaryPath, [first, second, tiff], { env })
+  it.skipIf(!hasLocalMagick)(
+    'counts and converts multiple TIFF pages independently into cache files',
+    async () => {
+      const binaryPath = resolveToolPath('magick', runtime)
+      if (!binaryPath) throw new Error('ImageMagick Windows x64 fixture is unavailable.')
+      const { env } = getImageMagickEnvironment(runtime)
+      const first = join(directory, 'first.png')
+      const second = join(directory, 'second.png')
+      const tiff = join(directory, 'multiple.tiff')
+      await runExecutable(binaryPath, ['-size', '16x12', 'xc:red', first], { env })
+      await runExecutable(binaryPath, ['-size', '16x12', 'xc:blue', second], { env })
+      await runExecutable(binaryPath, [first, second, tiff], { env })
 
-    expect(await getImagePageCount(tiff, runtime)).toBe(2)
-    const converted = await convertImageMagickFile(tiff, 1, {
-      cache: new ConversionCache(join(directory, 'cache')),
-      runtime
-    })
-    expect(converted.pageCount).toBe(2)
-    expect(converted.pageIndex).toBe(1)
-    expect((await readFile(converted.path)).subarray(0, 8)).toEqual(
-      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-    )
-  }, 30_000)
-
-  it('rejects MVG files that attempt to load a remote URL', async () => {
-    const binaryPath = resolveToolPath('magick', runtime)
-    if (!binaryPath) throw new Error('ImageMagick Windows x64 fixture is unavailable.')
-    const inputPath = join(directory, 'unsafe.mvg')
-    await writeFile(
-      inputPath,
-      'push graphic-context\nviewbox 0 0 1 1\nimage over 0,0 1,1 "https://example.com/image.png"\npop graphic-context\n'
-    )
-    const { env } = getImageMagickEnvironment(runtime)
-    await expect(
-      runExecutable(binaryPath, ['identify', inputPath], {
-        env,
-        timeoutMs: 15_000,
-        maxOutputBytes: 64 * 1024
+      expect(await getImagePageCount(tiff, runtime)).toBe(2)
+      const converted = await convertImageMagickFile(tiff, 1, {
+        cache: new ConversionCache(join(directory, 'cache')),
+        runtime
       })
-    ).rejects.toThrow()
+      expect(converted.pageCount).toBe(2)
+      expect(converted.pageIndex).toBe(1)
+      expect((await readFile(converted.path)).subarray(0, 8)).toEqual(
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+      )
+    },
+    30_000
+  )
 
-    await expect(
-      runExecutable(binaryPath, ['identify', 'https://example.com/image.png'], {
-        env,
-        timeoutMs: 15_000,
-        maxOutputBytes: 64 * 1024
+  it.skipIf(!hasLocalMagick)(
+    'rejects MVG files that attempt to load a remote URL',
+    async () => {
+      const binaryPath = resolveToolPath('magick', runtime)
+      if (!binaryPath) throw new Error('ImageMagick Windows x64 fixture is unavailable.')
+      const inputPath = join(directory, 'unsafe.mvg')
+      await writeFile(
+        inputPath,
+        'push graphic-context\nviewbox 0 0 1 1\nimage over 0,0 1,1 "https://example.com/image.png"\npop graphic-context\n'
+      )
+      const { env } = getImageMagickEnvironment(runtime)
+      await expect(
+        runExecutable(binaryPath, ['identify', inputPath], {
+          env,
+          timeoutMs: 15_000,
+          maxOutputBytes: 64 * 1024
+        })
+      ).rejects.toThrow()
+
+      await expect(
+        runExecutable(binaryPath, ['identify', 'https://example.com/image.png'], {
+          env,
+          timeoutMs: 15_000,
+          maxOutputBytes: 64 * 1024
+        })
+      ).rejects.toThrow(/not authorized.*HTTPS/i)
+
+      await expect(
+        runExecutable(binaryPath, ['label:policy-probe', 'null:'], {
+          env,
+          timeoutMs: 15_000,
+          maxOutputBytes: 64 * 1024
+        })
+      ).rejects.toThrow(/not authorized.*LABEL/i)
+    },
+    30_000
+  )
+
+  it.skipIf(!hasLocalMagick)(
+    'decodes the open-licensed HEIC test fixture via ImageMagick into a real PNG preview',
+    async () => {
+      const heicFixturePath = resolve('test-fixtures/sample.heic')
+      const converted = await convertImageMagickFile(heicFixturePath, 0, {
+        cache: new ConversionCache(join(directory, 'cache-heic')),
+        runtime
       })
-    ).rejects.toThrow(/not authorized.*HTTPS/i)
-
-    await expect(
-      runExecutable(binaryPath, ['label:policy-probe', 'null:'], {
-        env,
-        timeoutMs: 15_000,
-        maxOutputBytes: 64 * 1024
-      })
-    ).rejects.toThrow(/not authorized.*LABEL/i)
-  }, 30_000)
-
-  it('decodes the open-licensed HEIC test fixture via ImageMagick into a real PNG preview', async () => {
-    const heicFixturePath = resolve('test-fixtures/sample.heic')
-    const converted = await convertImageMagickFile(heicFixturePath, 0, {
-      cache: new ConversionCache(join(directory, 'cache-heic')),
-      runtime
-    })
-    const pngBytes = await readFile(converted.path)
-    expect(converted.pageCount).toBeGreaterThanOrEqual(1)
-    expect(converted.pageIndex).toBe(0)
-    expect(pngBytes.length).toBeGreaterThan(1000)
-    expect(pngBytes.subarray(0, 8)).toEqual(
-      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-    )
-  }, 30_000)
+      const pngBytes = await readFile(converted.path)
+      expect(converted.pageCount).toBeGreaterThanOrEqual(1)
+      expect(converted.pageIndex).toBe(0)
+      expect(pngBytes.length).toBeGreaterThan(1000)
+      expect(pngBytes.subarray(0, 8)).toEqual(
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+      )
+    },
+    30_000
+  )
 })

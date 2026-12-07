@@ -1,10 +1,11 @@
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { MediaRegistry } from './mediaRegistry'
 
 describe('media protocol authorization', () => {
   it('only resolves registered opaque tokens', () => {
     const registry = new MediaRegistry()
-    const { token, path } = registry.authorize('C:\\media\\clip.mp4')
+    const { token, path } = registry.authorize(resolve('media', 'clip.mp4'))
 
     expect(registry.resolveRequest(`app-file://${token}/media`)).toBe(path)
   })
