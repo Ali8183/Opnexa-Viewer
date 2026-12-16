@@ -15,6 +15,8 @@ export interface TabItem {
   metadataLoading: boolean
   metadataError: string | null
   metadataSearch: string
+  loadingError?: never
+  dirty: boolean
   viewState: TabViewState
   lastActivatedAt: number
 }
@@ -172,6 +174,7 @@ export function openOrFocusTab(state: TabsState, file: FileInfo, now = Date.now(
     metadataLoading: false,
     metadataError: null,
     metadataSearch: '',
+    dirty: false,
     viewState: {},
     lastActivatedAt: now
   }
@@ -225,13 +228,25 @@ export function cycleActiveTab(
   }
 }
 
+/** Sekmenin kaydedilmemiş değişiklik bayrağını günceller. */
+export function setTabDirty(state: TabsState, tabId: string, dirty: boolean): TabsState {
+  let changed = false
+  const tabs = state.tabs.map((tab) => {
+    if (tab.id !== tabId || tab.dirty === dirty) return tab
+    changed = true
+    return { ...tab, dirty }
+  })
+  return changed ? { ...state, tabs } : state
+}
+
 /**
  * Arka plandaki sekmelerin bellek tüketmesini sınırlamak için eski veya büyük
  * sekme içeriklerini serbest bırakır; yeniden etkinleştiğinde ana süreçten tekrar yüklenir.
+ * Kaydedilmemiş değişikliği (dirty) olan sekmeler asla bellekten atılmaz.
  */
 export function evictInactiveTabContents(state: TabsState): TabsState {
   const inactive = state.tabs
-    .filter((tab) => tab.id !== state.activeTabId && tab.content !== null)
+    .filter((tab) => tab.id !== state.activeTabId && tab.content !== null && !tab.dirty)
     .sort((a, b) => b.lastActivatedAt - a.lastActivatedAt)
 
   const keepIds = new Set<string>()
@@ -246,7 +261,7 @@ export function evictInactiveTabContents(state: TabsState): TabsState {
 
   let changed = false
   const nextTabs = state.tabs.map((tab) => {
-    if (tab.id === state.activeTabId || tab.content === null || keepIds.has(tab.id)) {
+    if (tab.id === state.activeTabId || tab.content === null || tab.dirty || keepIds.has(tab.id)) {
       return tab
     }
     changed = true

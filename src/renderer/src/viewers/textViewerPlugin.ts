@@ -144,7 +144,9 @@ function renderTextViewer(
       file,
       text,
       resolvedTheme: context?.resolvedTheme,
-      fontSize: context?.settings?.textFontSize
+      fontSize: context?.settings?.textFontSize,
+      onDirtyChange: context?.onDirtyChange,
+      onFileSaved: context?.onFileSaved
     })
   )
 }

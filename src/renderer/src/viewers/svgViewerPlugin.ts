@@ -1,5 +1,5 @@
 import { createElement } from 'react'
-import type { FileInfo, Viewer, ViewerContent } from '../../../shared/types'
+import type { FileInfo, Viewer, ViewerContent, ViewerRenderContext } from '../../../shared/types'
 import { SvgViewerView } from './SvgViewer'
 
 export const SvgViewer: Viewer = {
@@ -11,8 +11,14 @@ export const SvgViewer: Viewer = {
     return 0
   },
   maxBytes: () => 16 * 1024 * 1024,
-  render(file, content: ViewerContent) {
+  render(file, content: ViewerContent, context?: ViewerRenderContext) {
     if (!(content instanceof Uint8Array)) return null
-    return createElement(SvgViewerView, { file, content, key: file.path })
+    return createElement(SvgViewerView, {
+      file,
+      content,
+      key: file.path,
+      onDirtyChange: context?.onDirtyChange,
+      onFileSaved: context?.onFileSaved
+    })
   }
 }

@@ -24,6 +24,7 @@ import {
   getFileCategoryIcon,
   openOrFocusTab,
   reorderTab,
+  setTabDirty,
   type TabItem,
   type TabsState
 } from './tabs'
@@ -90,6 +91,7 @@ function App(): React.JSX.Element {
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
   const [convertOpen, setConvertOpen] = useState(false)
+  const [pendingCloseTabId, setPendingCloseTabId] = useState<string | null>(null)
   const [shellActionError, setShellActionError] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [globalError, setGlobalError] = useState<string | null>(null)
@@ -99,6 +101,8 @@ function App(): React.JSX.Element {
   const metadataSearchRef = useRef<HTMLInputElement>(null)
   const metadataRequestCounter = useRef<Record<string, number>>({})
   const loadingTabPaths = useRef<Set<string>>(new Set())
+  const tabsStateRef = useRef(tabsState)
+  tabsStateRef.current = tabsState
 
   const resolvedTheme: 'dark' | 'light' =
     settings.theme === 'system' ? (systemPrefersLight ? 'light' : 'dark') : settings.theme
@@ -306,8 +310,14 @@ function App(): React.JSX.Element {
     [openFileInfos, refreshRecents]
   )
 
-  const handleCloseTab = useCallback((tabId: string): void => {
+  const handleCloseTab = useCallback((tabId: string, force = false): void => {
     setShellActionError(null)
+    const target = tabsStateRef.current.tabs.find((tab) => tab.id === tabId)
+    if (!force && target?.dirty) {
+      setPendingCloseTabId(tabId)
+      return
+    }
+    setPendingCloseTabId(null)
     setTabsState((prev) => evictInactiveTabContents(closeTab(prev, tabId)))
   }, [])
 
@@ -517,11 +527,21 @@ function App(): React.JSX.Element {
         }
         return
       }
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 's') {
+        if (activeTab && activeTab.content !== null && activeTab.dirty) {
+          event.preventDefault()
+          window.dispatchEvent(
+            new CustomEvent('opnexa:save-active', { detail: { path: activeTab.file.path } })
+          )
+        }
+        return
+      }
       if (event.key === 'Escape') {
         setSettingsOpen(false)
         setShortcutsOpen(false)
         setAboutOpen(false)
         setConvertOpen(false)
+        setPendingCloseTabId(null)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -657,6 +677,15 @@ function App(): React.JSX.Element {
                 >
                   <span aria-hidden="true">{getFileCategoryIcon(tab.file)}</span>
                   <span className="tab-label">{tab.file.name}</span>
+                  {tab.dirty && (
+                    <span
+                      className="tab-dirty-dot"
+                      data-testid="tab-dirty-dot"
+                      title={t('tabs.unsaved')}
+                    >
+                      ●
+                    </span>
+                  )}
                   {tab.loading && (
                     <span className="tab-status-dot" title={t('tabs.loading')}>
                       ⏳
@@ -704,6 +733,51 @@ function App(): React.JSX.Element {
           onOpenConvertedFile={(info) => void openFileInfos([info])}
           onClose={() => setConvertOpen(false)}
         />
+      )}
+      {pendingCloseTabId && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={() => setPendingCloseTabId(null)}
+        >
+          <section
+            className="modal-dialog unsaved-dialog"
+            data-testid="unsaved-close-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('edit.unsavedTitle')}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="modal-header">
+              <h2>{t('edit.unsavedTitle')}</h2>
+              <button type="button" onClick={() => setPendingCloseTabId(null)}>
+                {t('edit.cancelClose')}
+              </button>
+            </header>
+            <p>
+              {t('edit.unsavedMessage', {
+                name: tabsState.tabs.find((tab) => tab.id === pendingCloseTabId)?.file.name ?? ''
+              })}
+            </p>
+            <footer className="convert-footer">
+              <button
+                type="button"
+                data-testid="unsaved-cancel-btn"
+                onClick={() => setPendingCloseTabId(null)}
+              >
+                {t('edit.cancelClose')}
+              </button>
+              <button
+                type="button"
+                className="primary-btn"
+                data-testid="unsaved-discard-btn"
+                onClick={() => handleCloseTab(pendingCloseTabId, true)}
+              >
+                {t('edit.discardAndClose')}
+              </button>
+            </footer>
+          </section>
+        </div>
       )}
 
       <div className={`workspace-shell${activeFolder ? ' with-folder' : ''}`}>
@@ -763,6 +837,11 @@ function App(): React.JSX.Element {
                   <span>{t('infoBar.previewImagemagick')}</span>
                 )}
                 <span>{t('infoBar.viewer', { name: activeViewer.displayName })}</span>
+                {activeTab.dirty && (
+                  <span className="unsaved-badge" data-testid="unsaved-changes-badge">
+                    {t('infoBar.unsavedChanges')}
+                  </span>
+                )}
                 <button
                   type="button"
                   data-testid="convert-file-btn"
@@ -818,6 +897,27 @@ function App(): React.JSX.Element {
                           ...tab,
                           file: { ...tab.file, ...changes }
                         })),
+                      onDirtyChange: (dirty) =>
+                        setTabsState((prev) => setTabDirty(prev, activeTab.id, dirty)),
+                      onFileSaved: (savedResult, updatedContent) => {
+                        if (savedResult.filePath === activeTab.file.path) {
+                          updateTab(activeTab.id, (tab) => ({
+                            ...tab,
+                            dirty: false,
+                            content: updatedContent !== undefined ? updatedContent : tab.content,
+                            file: {
+                              ...tab.file,
+                              size: savedResult.bytesWritten,
+                              modifiedAt: savedResult.modifiedAt
+                            }
+                          }))
+                        } else {
+                          void window.api
+                            .getFileInfo(savedResult.filePath)
+                            .then((info) => openFileInfos([info]))
+                            .catch(() => undefined)
+                        }
+                      },
                       openAsHex: () => {
                         void openAsHex(activeTab)
                       },

@@ -8,6 +8,7 @@ const shortcutItems: Array<{ keys: string; labelKey: TranslationKey }> = [
   { keys: 'Ctrl+Shift+Tab', labelKey: 'shortcuts.prevTab' },
   { keys: 'Ctrl+G', labelKey: 'shortcuts.gotoOffset' },
   { keys: 'Ctrl+F', labelKey: 'shortcuts.find' },
+  { keys: 'Ctrl+S', labelKey: 'shortcuts.save' },
   { keys: 'Ctrl+Shift+S', labelKey: 'shortcuts.convert' },
   { keys: 'Ctrl+,', labelKey: 'shortcuts.settings' },
   { keys: '?', labelKey: 'shortcuts.help' }

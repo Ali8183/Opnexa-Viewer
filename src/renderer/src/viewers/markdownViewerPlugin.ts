@@ -1,5 +1,5 @@
 import { createElement } from 'react'
-import type { FileInfo, Viewer, ViewerContent } from '../../../shared/types'
+import type { FileInfo, Viewer, ViewerContent, ViewerRenderContext } from '../../../shared/types'
 import { MarkdownViewerView } from './MarkdownViewer'
 
 const markdownExtensions = new Set(['md', 'markdown'])
@@ -15,9 +15,15 @@ export const MarkdownViewer: Viewer = {
     return 98
   },
   maxBytes: () => 5 * 1024 * 1024,
-  render(file, content: ViewerContent) {
+  render(file, content: ViewerContent, context?: ViewerRenderContext) {
     const text =
       typeof content === 'string' ? content : new TextDecoder('utf-8').decode(content as Uint8Array)
-    return createElement(MarkdownViewerView, { file, text, key: file.path })
+    return createElement(MarkdownViewerView, {
+      file,
+      text,
+      key: file.path,
+      onDirtyChange: context?.onDirtyChange,
+      onFileSaved: context?.onFileSaved
+    })
   }
 }

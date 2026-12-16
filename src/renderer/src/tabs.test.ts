@@ -6,6 +6,7 @@ import {
   evictInactiveTabContents,
   openOrFocusTab,
   reorderTab,
+  setTabDirty,
   type TabsState
 } from './tabs'
 
@@ -65,5 +66,17 @@ describe('tabs state helpers', () => {
     expect(evicted.tabs.find((t) => t.file.name === 'b.txt')?.content).toBe('small b')
     expect(evicted.tabs.find((t) => t.file.name === 'c.txt')?.content).toBe('small c')
     expect(evicted.tabs.find((t) => t.file.name === 'd.txt')?.content).toBe('active d')
+  })
+
+  it('never evicts dirty background tabs that have unsaved changes', () => {
+    let state: TabsState = { tabs: [], activeTabId: null }
+    state = openOrFocusTab(state, makeFile('dirty.bin'), 1)
+    state.tabs[0].content = new Uint8Array(5 * 1024 * 1024)
+    state = setTabDirty(state, 'C:\\test\\dirty.bin', true)
+    state = openOrFocusTab(state, makeFile('other.txt'), 2)
+    state.tabs[1].content = 'active'
+
+    const evicted = evictInactiveTabContents(state)
+    expect(evicted.tabs.find((t) => t.file.name === 'dirty.bin')?.content).not.toBeNull()
   })
 })

@@ -28,6 +28,7 @@ import type {
   DatabasePage,
   GISDocument,
   HashProgress,
+  HexBytePatch,
   ImageConversionResult,
   LegacyDocument,
   MediaProbeInfo,
@@ -43,7 +44,9 @@ import type {
   PstMessageSummary,
   RecentEntry,
   SaveDialogResult,
+  SaveFileResult,
   ScientificDocument,
+  SpreadsheetSheet,
   StringsExtractionResult,
   ToolStatusSummary,
   UniversalConvertProgress,
@@ -214,7 +217,23 @@ const api = {
     ): void => callback(progress)
     ipcRenderer.on('export:progress', listener)
     return () => ipcRenderer.removeListener('export:progress', listener)
-  }
+  },
+  pickSaveAsPath: (sourcePath: string, extension?: string): Promise<SaveDialogResult> =>
+    ipcRenderer.invoke('edit:pickSaveAsPath', sourcePath, extension),
+  saveTextFile: (path: string, text: string): Promise<SaveFileResult> =>
+    ipcRenderer.invoke('edit:saveText', path, text),
+  saveBinaryFile: (path: string, bytes: Uint8Array): Promise<SaveFileResult> =>
+    ipcRenderer.invoke('edit:saveBinary', path, bytes),
+  saveWorkbookFile: (
+    path: string,
+    sheets: SpreadsheetSheet[],
+    format: 'xlsx' | 'ods' | 'csv' | 'tsv'
+  ): Promise<SaveFileResult> => ipcRenderer.invoke('edit:saveWorkbook', path, sheets, format),
+  patchBinaryFile: (
+    sourcePath: string,
+    outputPath: string,
+    patches: HexBytePatch[]
+  ): Promise<SaveFileResult> => ipcRenderer.invoke('edit:patchHex', sourcePath, outputPath, patches)
 }
 
 const sandboxedElectronInfo = {

@@ -125,7 +125,12 @@ beforeEach(() => {
       engine: 'builtin'
     }),
     cancelExport: vi.fn().mockResolvedValue(undefined),
-    onExportProgress: vi.fn().mockReturnValue(() => {})
+    onExportProgress: vi.fn().mockReturnValue(() => {}),
+    pickSaveAsPath: vi.fn().mockResolvedValue({ canceled: true, filePath: null }),
+    saveTextFile: vi.fn().mockResolvedValue({ filePath: '', bytesWritten: 0, modifiedAt: 0 }),
+    saveBinaryFile: vi.fn().mockResolvedValue({ filePath: '', bytesWritten: 0, modifiedAt: 0 }),
+    saveWorkbookFile: vi.fn().mockResolvedValue({ filePath: '', bytesWritten: 0, modifiedAt: 0 }),
+    patchBinaryFile: vi.fn().mockResolvedValue({ filePath: '', bytesWritten: 0, modifiedAt: 0 })
   }
   Object.defineProperty(window, 'api', { configurable: true, value: api })
   Object.defineProperty(window.crypto, 'randomUUID', {

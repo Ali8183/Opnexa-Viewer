@@ -123,10 +123,13 @@ export const ImageViewer: Viewer = {
       })
     }
     return createElement(ImageViewerView, {
+      key: file.path,
       file,
       content,
       initialScale: context?.viewState?.zoom,
-      onScaleChange: (zoom) => context?.onViewStateChange?.({ zoom })
+      onScaleChange: (zoom) => context?.onViewStateChange?.({ zoom }),
+      onDirtyChange: context?.onDirtyChange,
+      onFileSaved: context?.onFileSaved
     })
   }
 }

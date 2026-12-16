@@ -5,7 +5,9 @@ import type {
   FileAnalysisMeta,
   FileHashesResult,
   FileInfo,
-  StringsExtractionResult
+  SaveFileResult,
+  StringsExtractionResult,
+  ViewerContent
 } from '../../../shared/types'
 
 type AnalysisTab = 'hex' | 'strings' | 'entropy' | 'info'
@@ -28,15 +30,19 @@ function parseOffsetInput(raw: string): number | null {
 export function HexAnalysisView({
   file,
   initialBytes,
-  defaultMinLength = 5
+  defaultMinLength = 5,
+  onDirtyChange,
+  onFileSaved
 }: {
   file: FileInfo
   initialBytes: Uint8Array
   defaultMinLength?: number
+  onDirtyChange?: (dirty: boolean) => void
+  onFileSaved?: (result: SaveFileResult, updatedContent?: ViewerContent) => void
 }): React.JSX.Element {
   const [activeTab, setActiveTab] = useState<AnalysisTab>('hex')
 
-  // Hex pencere durumu
+  // Hex pencere ve bayt yamalama durumu
   const [chunkOffset, setChunkOffset] = useState(0)
   const [chunkBytes, setChunkBytes] = useState<Uint8Array>(initialBytes)
   const [hexLoading, setHexLoading] = useState(false)
@@ -45,6 +51,13 @@ export function HexAnalysisView({
   const [searchQuery, setSearchQuery] = useState('')
   const [searchMode, setSearchMode] = useState<'text' | 'hex'>('text')
   const [lastMatchOffset, setLastMatchOffset] = useState<number | null>(null)
+  const [hexEditing, setHexEditing] = useState(false)
+  const [patches, setPatches] = useState<Record<number, number>>({})
+  const [editingOffset, setEditingOffset] = useState<number | null>(null)
+  const [byteDraft, setByteDraft] = useState('')
+  const [hexEditPage, setHexEditPage] = useState(0)
+  const [hexSaving, setHexSaving] = useState(false)
+  const [hexSavedFeedback, setHexSavedFeedback] = useState(false)
   const offsetInputRef = useRef<HTMLInputElement>(null)
 
   // Strings durumu
@@ -212,6 +225,92 @@ export function HexAnalysisView({
       void loadInfo()
     }
   }
+
+  const patchEntries = useMemo(
+    () =>
+      Object.entries(patches)
+        .map(([offsetStr, value]) => ({ offset: Number(offsetStr), value }))
+        .sort((a, b) => a.offset - b.offset),
+    [patches]
+  )
+  const hexDirty = patchEntries.length > 0
+  const canEditHex =
+    file.size > 0 && typeof window !== 'undefined' && Boolean(window.api?.patchBinaryFile)
+
+  useEffect(() => {
+    onDirtyChange?.(hexDirty)
+  }, [hexDirty, onDirtyChange])
+
+  const commitByteInput = useCallback((): void => {
+    if (editingOffset === null) return
+    const clean = byteDraft.trim().toUpperCase()
+    if (/^[0-9A-F]{1,2}$/.test(clean)) {
+      const nextByte = Number.parseInt(clean, 16)
+      const rel = editingOffset - chunkOffset
+      const original = rel >= 0 && rel < chunkBytes.length ? chunkBytes[rel] : undefined
+      setPatches((prev) => {
+        const next = { ...prev }
+        if (original !== undefined && nextByte === original) {
+          delete next[editingOffset]
+        } else {
+          next[editingOffset] = nextByte
+        }
+        return next
+      })
+      setHexSavedFeedback(false)
+    }
+    setEditingOffset(null)
+    setByteDraft('')
+  }, [byteDraft, chunkBytes, chunkOffset, editingOffset])
+
+  const performHexSave = useCallback(
+    async (targetPath?: string): Promise<void> => {
+      if (hexSaving || patchEntries.length === 0) return
+      setHexSaving(true)
+      setHexMessage(null)
+      setHexSavedFeedback(false)
+      try {
+        const destination = targetPath ?? file.path
+        const result = await window.api.patchBinaryFile(file.path, destination, patchEntries)
+        if (destination === file.path) {
+          const nextChunk = new Uint8Array(chunkBytes)
+          for (const patch of patchEntries) {
+            const rel = patch.offset - chunkOffset
+            if (rel >= 0 && rel < nextChunk.length) nextChunk[rel] = patch.value
+          }
+          setChunkBytes(nextChunk)
+          setPatches({})
+          setHexSavedFeedback(true)
+          onDirtyChange?.(false)
+          onFileSaved?.(result, chunkOffset === 0 ? nextChunk : undefined)
+        } else {
+          onFileSaved?.(result)
+        }
+      } catch (error) {
+        setHexMessage(error instanceof Error ? error.message : 'Byte yaması kaydedilemedi.')
+      } finally {
+        setHexSaving(false)
+      }
+    },
+    [chunkBytes, chunkOffset, file.path, hexSaving, onDirtyChange, onFileSaved, patchEntries]
+  )
+
+  const handleHexSaveAs = useCallback(async (): Promise<void> => {
+    const picked = await window.api.pickSaveAsPath(file.path, file.extension)
+    if (picked.canceled || !picked.filePath) return
+    await performHexSave(picked.filePath)
+  }, [file.extension, file.path, performHexSave])
+
+  useEffect(() => {
+    const onSaveEvent = (event: Event): void => {
+      const detail = (event as CustomEvent<{ path?: string }>).detail
+      if (detail?.path === file.path && hexDirty && canEditHex) {
+        void performHexSave()
+      }
+    }
+    window.addEventListener('opnexa:save-active', onSaveEvent)
+    return () => window.removeEventListener('opnexa:save-active', onSaveEvent)
+  }, [canEditHex, file.path, hexDirty, performHexSave])
 
   const rows = useMemo(
     () => formatHexRows(chunkBytes, HEX_CHUNK_BYTES, chunkOffset),
@@ -406,18 +505,177 @@ export function HexAnalysisView({
                 Sonraki 64 KB
               </button>
             </div>
+
+            {canEditHex && (
+              <div className="analysis-pagination">
+                <button
+                  type="button"
+                  data-testid="toggle-hex-edit-btn"
+                  aria-pressed={hexEditing}
+                  onClick={() => {
+                    setHexEditing((prev) => !prev)
+                    setEditingOffset(null)
+                    setHexEditPage(0)
+                    setHexSavedFeedback(false)
+                  }}
+                >
+                  {hexEditing ? 'Salt Okunur' : 'Bayt Düzenle'}
+                </button>
+                {hexEditing && (
+                  <>
+                    <button
+                      type="button"
+                      className="primary-btn"
+                      data-testid="save-hex-btn"
+                      disabled={!hexDirty || hexSaving}
+                      onClick={() => void performHexSave()}
+                    >
+                      {hexSaving ? 'Kaydediliyor…' : `Kaydet (${patchEntries.length})`}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="save-hex-as-btn"
+                      disabled={!hexDirty || hexSaving}
+                      onClick={() => void handleHexSaveAs()}
+                    >
+                      Farklı Kaydet
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="revert-hex-btn"
+                      disabled={!hexDirty || hexSaving}
+                      onClick={() => {
+                        setPatches({})
+                        setEditingOffset(null)
+                        setHexSavedFeedback(false)
+                        onDirtyChange?.(false)
+                      }}
+                    >
+                      Sıfırla
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
+          {hexSavedFeedback && (
+            <p
+              className="editor-status-text is-saved"
+              data-testid="save-success-status"
+              role="status"
+            >
+              Byte değişiklikleri kaydedildi
+            </p>
+          )}
           {hexMessage && (
             <p className="analysis-status" role="status">
               {hexMessage}
             </p>
           )}
 
-          <pre className="hex-viewer" aria-label="Dosyanın onaltılık görünümü">
-            <span className="hex-header">Offset | Hex | ASCII</span>
-            <span className="hex-data">{rows.length > 0 ? rows.join('\n') : 'Dosya boş.'}</span>
-          </pre>
+          {hexEditing ? (
+            <div
+              className="hex-viewer"
+              data-testid="hex-edit-grid"
+              aria-label="Düzenlenebilir onaltılık görünüm"
+            >
+              <div className="analysis-pagination" style={{ marginBottom: 8 }}>
+                <button
+                  type="button"
+                  disabled={hexEditPage <= 0}
+                  onClick={() => setHexEditPage((p) => Math.max(0, p - 1))}
+                >
+                  Önceki 1 KB
+                </button>
+                <span>
+                  Görünüm: {hexEditPage + 1} / {Math.max(1, Math.ceil(chunkBytes.length / 1024))}
+                </span>
+                <button
+                  type="button"
+                  disabled={(hexEditPage + 1) * 1024 >= chunkBytes.length}
+                  onClick={() => setHexEditPage((p) => p + 1)}
+                >
+                  Sonraki 1 KB
+                </button>
+              </div>
+              {(() => {
+                const startRel = hexEditPage * 1024
+                const endRel = Math.min(chunkBytes.length, startRel + 1024)
+                const rowItems: React.JSX.Element[] = []
+                for (let rowRel = startRel; rowRel < endRel; rowRel += 16) {
+                  const rowEnd = Math.min(endRel, rowRel + 16)
+                  const absRow = chunkOffset + rowRel
+                  const ascii = Array.from({ length: rowEnd - rowRel }, (_, idx) => {
+                    const abs = absRow + idx
+                    const b = patches[abs] ?? chunkBytes[rowRel + idx]
+                    return b >= 0x20 && b <= 0x7e ? String.fromCharCode(b) : '.'
+                  }).join('')
+                  rowItems.push(
+                    <div key={absRow} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <span>{absRow.toString(16).padStart(8, '0')}</span>
+                      <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
+                        {Array.from({ length: rowEnd - rowRel }, (_, idx) => {
+                          const abs = absRow + idx
+                          const val = patches[abs] ?? chunkBytes[rowRel + idx]
+                          const patched = patches[abs] !== undefined
+                          if (editingOffset === abs) {
+                            return (
+                              <input
+                                key={abs}
+                                type="text"
+                                autoFocus
+                                maxLength={2}
+                                className="hex-cell-input"
+                                data-testid="hex-byte-input"
+                                value={byteDraft}
+                                onChange={(e) => setByteDraft(e.target.value)}
+                                onBlur={commitByteInput}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') commitByteInput()
+                                  if (e.key === 'Escape') {
+                                    setEditingOffset(null)
+                                    setByteDraft('')
+                                  }
+                                }}
+                              />
+                            )
+                          }
+                          return (
+                            <button
+                              key={abs}
+                              type="button"
+                              className={`hex-cell is-editable${patched ? ' is-patched' : ''}`}
+                              data-testid={`hex-byte-${abs}`}
+                              onClick={() => {
+                                setEditingOffset(abs)
+                                setByteDraft(val.toString(16).padStart(2, '0').toUpperCase())
+                              }}
+                              style={{
+                                border: 'none',
+                                background: 'transparent',
+                                padding: '0 2px',
+                                font: 'inherit'
+                              }}
+                            >
+                              {val.toString(16).padStart(2, '0').toUpperCase()}
+                            </button>
+                          )
+                        })}
+                      </span>
+                      <span>|{ascii}|</span>
+                    </div>
+                  )
+                }
+                return rowItems
+              })()}
+            </div>
+          ) : (
+            <pre className="hex-viewer" aria-label="Dosyanın onaltılık görünümü">
+              <span className="hex-header">Offset | Hex | ASCII</span>
+              <span className="hex-data">{rows.length > 0 ? rows.join('\n') : 'Dosya boş.'}</span>
+            </pre>
+          )}
         </div>
       )}
 

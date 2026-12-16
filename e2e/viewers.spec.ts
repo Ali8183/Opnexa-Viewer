@@ -1889,6 +1889,130 @@ test('Universal file converter converts Turkish JSON -> YAML and PNG -> BMP/PDF 
   await awaitNoConsoleErrors()
 })
 
+test('Multi-format in-app editors edit, persist atomically to disk, guard unsaved close, and preserve content', async () => {
+  // 1) Metin / Monaco + Ctrl+S + Kirli sekme koruması
+  const txtPath = await writeFixture('e2e-edit-text.txt', 'Satir Bir')
+  await dropFile(txtPath, '48-edit-txt', 'TextViewer')
+  await page.getByTestId('toggle-edit-btn').click()
+  await page.locator('.monaco-editor .view-lines').click()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' + Turkce')
+  await expect(page.getByTestId('unsaved-changes-badge')).toBeVisible()
+  await expect(page.getByTestId('tab-dirty-dot')).toBeVisible()
+  await page.keyboard.press('Control+s')
+  await expect(page.getByTestId('save-success-status')).toBeVisible({ timeout: 10000 })
+  await expect(page.getByTestId('unsaved-changes-badge')).toHaveCount(0)
+  const savedTxt = await readFile(txtPath, 'utf8')
+  expect(savedTxt).toContain('Satir Bir')
+  expect(savedTxt).toContain('Turkce')
+
+  // 2) Markdown bölünmüş düzenleyici + DOMPurify XSS koruması + kaydetmeden kapatma uyarısı
+  const mdPath = await writeFixture('e2e-edit-md.md', '# Eski Baslik')
+  await dropFile(mdPath, '49-edit-md', 'MarkdownViewer')
+  await page.getByTestId('toggle-edit-btn').click()
+  await page
+    .getByTestId('markdown-editor')
+    .fill('# Yeni Baslik\n\nTurkce icerik<script>window.__editXss=1</script>')
+  await expect(page.getByTestId('markdown-preview')).toContainText('Yeni Baslik')
+  expect(await page.evaluate(() => (window as { __editXss?: number }).__editXss)).toBeUndefined()
+  await page.getByTestId('save-file-btn').click()
+  await expect(page.getByTestId('save-success-status')).toBeVisible({ timeout: 10000 })
+  expect(await readFile(mdPath, 'utf8')).toContain('Yeni Baslik')
+
+  await page.getByTestId('markdown-editor').fill('# Kaydedilmemis Taslak')
+  await page.getByRole('button', { name: 'Sekmeyi kapat: e2e-edit-md.md' }).click()
+  await expect(page.getByTestId('unsaved-close-modal')).toBeVisible()
+  await page.getByTestId('unsaved-discard-btn').click()
+  await expect(page.getByTestId('unsaved-close-modal')).toHaveCount(0)
+  expect(await readFile(mdPath, 'utf8')).toContain('Yeni Baslik')
+
+  // 3) Hesap tablosu (.xlsx) hücre düzenleme + satır ekleme + kaydetme
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([
+      ['Ad', 'Puan'],
+      ['Ali', 80]
+    ]),
+    'Notlar'
+  )
+  const xlsxPath = await writeFixture(
+    'e2e-edit-sheet.xlsx',
+    XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })
+  )
+  await dropFile(xlsxPath, '50-edit-xlsx', 'OfficeViewer')
+  await expect(page.getByTestId('toggle-edit-btn')).toBeVisible({ timeout: 10000 })
+  await page.getByTestId('toggle-edit-btn').click()
+  await page.getByTestId('sheet-cell-1-0').click()
+  await page.getByTestId('sheet-cell-input-1-0').fill('Ayşe Şahin')
+  await page.getByTestId('sheet-cell-input-1-0').press('Enter')
+  await page.getByTestId('sheet-add-row').click()
+  await page.getByTestId('save-file-btn').click()
+  await expect(page.getByTestId('save-success-status')).toBeVisible({ timeout: 10000 })
+  const savedWb = XLSX.read(await readFile(xlsxPath), { type: 'buffer' })
+  const savedRows = XLSX.utils.sheet_to_json<unknown[]>(savedWb.Sheets['Notlar'], { header: 1 })
+  expect(savedRows).toHaveLength(3)
+  expect(savedRows[1]).toEqual(['Ayşe Şahin', 80])
+
+  // 4) Görsel (.png, 8x4) 90 derece sağa döndürme + boyut değişimini diskten doğrulama
+  const pngEdit = new PNG({ width: 8, height: 4 })
+  pngEdit.data.fill(255)
+  const imgPath = await writeFixture('e2e-edit-img.png', PNG.sync.write(pngEdit))
+  await dropFile(imgPath, '51-edit-img', 'ImageViewer')
+  await expect
+    .poll(() =>
+      page
+        .getByRole('img', { name: 'e2e-edit-img.png' })
+        .evaluate((el: HTMLImageElement) => el.naturalWidth)
+    )
+    .toBe(8)
+  await page.getByTestId('toggle-edit-btn').click()
+  await page.getByTestId('image-rotate-right').click()
+  await page.getByTestId('save-file-btn').click()
+  await expect(page.getByTestId('save-success-status')).toBeVisible({ timeout: 10000 })
+  const savedPng = PNG.sync.read(await readFile(imgPath))
+  expect(savedPng.width).toBe(4)
+  expect(savedPng.height).toBe(8)
+
+  // 5) Jupyter Notebook (.ipynb) hücre düzenleme + kaydetme
+  const nbPath = await writeFixture(
+    'e2e-edit-nb.ipynb',
+    JSON.stringify({
+      nbformat: 4,
+      nbformat_minor: 5,
+      metadata: {},
+      cells: [
+        { cell_type: 'code', execution_count: 1, metadata: {}, outputs: [], source: ['x = 1'] }
+      ]
+    })
+  )
+  await dropFile(nbPath, '52-edit-nb', 'NotebookViewer')
+  await page.getByTestId('toggle-edit-btn').click()
+  await page.getByTestId('notebook-cell-editor-0').fill('x = 99\nprint("güncel")')
+  await page.getByTestId('save-file-btn').click()
+  await expect(page.getByTestId('save-success-status')).toBeVisible({ timeout: 10000 })
+  const savedNb = JSON.parse(await readFile(nbPath, 'utf8')) as {
+    cells: Array<{ source: string[] }>
+  }
+  expect(savedNb.cells[0].source.join('')).toContain('x = 99')
+
+  // 6) İkili dosya (HexViewer) bayt yamalama
+  const hexPath = await writeFixture(
+    'e2e-edit-hex.bin',
+    Buffer.from([0x00, 0xff, 0x11, 0x00, 0x80])
+  )
+  await dropFile(hexPath, '53-edit-hex', 'HexViewer')
+  await page.getByTestId('toggle-hex-edit-btn').click()
+  await page.getByTestId('hex-byte-0').click()
+  await page.getByTestId('hex-byte-input').fill('AA')
+  await page.getByTestId('hex-byte-input').press('Enter')
+  await page.getByTestId('save-hex-btn').click()
+  await expect(page.getByTestId('save-success-status')).toBeVisible({ timeout: 10000 })
+  expect(Array.from(await readFile(hexPath))).toEqual([0xaa, 0xff, 0x11, 0x00, 0x80])
+
+  await awaitNoConsoleErrors()
+})
+
 function createMinimalChmFixture(): Buffer {
   const cword = (value: number): Buffer => {
     const bytes: number[] = []

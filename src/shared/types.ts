@@ -746,6 +746,8 @@ export interface ViewerRenderContext {
   resolvedTheme?: 'dark' | 'light'
   viewState?: TabViewState
   onViewStateChange?(patch: TabViewState): void
+  onDirtyChange?(dirty: boolean): void
+  onFileSaved?(result: SaveFileResult, updatedContent?: ViewerContent): void
 }
 
 export interface ViewerLoadContext {
@@ -812,4 +814,15 @@ export interface UniversalConvertProgress {
 export interface SaveDialogResult {
   canceled: boolean
   filePath: string | null
+}
+
+export interface SaveFileResult {
+  filePath: string
+  bytesWritten: number
+  modifiedAt: number
+}
+
+export interface HexBytePatch {
+  offset: number
+  value: number
 }

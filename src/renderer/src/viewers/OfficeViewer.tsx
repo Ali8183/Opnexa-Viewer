@@ -32,15 +32,51 @@ function createSandboxedOfficeHtml(html: string): string {
   return `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"><main>${parsed.body.innerHTML}</main>`
 }
 
+const EDITABLE_WORKBOOK_EXTS = new Set(['xlsx', 'ods', 'csv', 'tsv'])
+
+function parseEditedCellInput(raw: string): SpreadsheetCell {
+  if (raw === '') return null
+  if (raw === 'true') return true
+  if (raw === 'false') return false
+  if (/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(raw)) {
+    const num = Number(raw)
+    if (Number.isFinite(num)) return num
+  }
+  return raw
+}
+
 function SpreadsheetPreview({
-  sheets,
-  truncated
+  file,
+  sheets: initialSheets,
+  truncated,
+  context
 }: {
+  file: FileInfo
   sheets: SpreadsheetSheet[]
   truncated: boolean
+  context?: ViewerRenderContext
 }): React.JSX.Element {
-  const [selectedSheet, setSelectedSheet] = useState(sheets[0]?.name ?? '')
-  const [scrollPosition, setScrollPosition] = useState({ sheet: sheets[0]?.name ?? '', top: 0 })
+  const [savedSheets, setSavedSheets] = useState<SpreadsheetSheet[]>(initialSheets)
+  const [sheets, setSheets] = useState<SpreadsheetSheet[]>(initialSheets)
+  const [selectedSheet, setSelectedSheet] = useState(initialSheets[0]?.name ?? '')
+  const [scrollPosition, setScrollPosition] = useState({
+    sheet: initialSheets[0]?.name ?? '',
+    top: 0
+  })
+  const [editing, setEditing] = useState(false)
+  const [activeCell, setActiveCell] = useState<{ row: number; col: number } | null>(null)
+  const [dirty, setDirty] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [savedFeedback, setSavedFeedback] = useState(false)
+
+  const ext = file.extension.toLowerCase()
+  const canEdit =
+    !truncated &&
+    EDITABLE_WORKBOOK_EXTS.has(ext) &&
+    typeof window !== 'undefined' &&
+    Boolean(window.api?.saveWorkbookFile)
+
   const scrollTop = scrollPosition.sheet === selectedSheet ? scrollPosition.top : 0
   const sheet = sheets.find((item) => item.name === selectedSheet) ?? sheets[0]
   const rowHeight = 28
@@ -51,12 +87,162 @@ function SpreadsheetPreview({
   const columnCount = Math.max(1, ...visibleRows.map((row) => row.length))
   const bottomRows = Math.max(0, (sheet?.rows.length ?? 0) - firstRow - visibleRows.length)
 
+  const mutateActiveSheet = (updater: (rows: SpreadsheetCell[][]) => SpreadsheetCell[][]): void => {
+    if (!sheet) return
+    setSheets((prev) =>
+      prev.map((item) => (item.name === sheet.name ? { ...item, rows: updater(item.rows) } : item))
+    )
+    setDirty(true)
+    setSavedFeedback(false)
+    context?.onDirtyChange?.(true)
+  }
+
+  const performSave = useCallback(
+    async (targetPath?: string): Promise<void> => {
+      if (saving || !EDITABLE_WORKBOOK_EXTS.has(ext)) return
+      setSaving(true)
+      setSaveError(null)
+      setSavedFeedback(false)
+      try {
+        const destination = targetPath ?? file.path
+        const targetExtRaw = destination.split('.').pop()?.toLowerCase() ?? ext
+        const targetFormat = EDITABLE_WORKBOOK_EXTS.has(targetExtRaw)
+          ? (targetExtRaw as 'xlsx' | 'ods' | 'csv' | 'tsv')
+          : (ext as 'xlsx' | 'ods' | 'csv' | 'tsv')
+        const result = await window.api.saveWorkbookFile(destination, sheets, targetFormat)
+        if (destination === file.path) {
+          setSavedSheets(sheets)
+          setDirty(false)
+          setSavedFeedback(true)
+          context?.onDirtyChange?.(false)
+        }
+        context?.onFileSaved?.(result)
+      } catch (cause) {
+        setSaveError(cause instanceof Error ? cause.message : 'Tablo kaydedilemedi.')
+      } finally {
+        setSaving(false)
+      }
+    },
+    [context, ext, file.path, saving, sheets]
+  )
+
+  const handleSaveAs = useCallback(async (): Promise<void> => {
+    const picked = await window.api.pickSaveAsPath(file.path, ext)
+    if (picked.canceled || !picked.filePath) return
+    await performSave(picked.filePath)
+  }, [ext, file.path, performSave])
+
+  const handleRevert = useCallback((): void => {
+    setSheets(savedSheets)
+    setActiveCell(null)
+    setDirty(false)
+    setSaveError(null)
+    setSavedFeedback(false)
+    context?.onDirtyChange?.(false)
+  }, [context, savedSheets])
+
+  useEffect(() => {
+    const onSaveEvent = (event: Event): void => {
+      const detail = (event as CustomEvent<{ path?: string }>).detail
+      if (detail?.path === file.path && dirty && canEdit) {
+        void performSave()
+      }
+    }
+    window.addEventListener('opnexa:save-active', onSaveEvent)
+    return () => window.removeEventListener('opnexa:save-active', onSaveEvent)
+  }, [canEdit, dirty, file.path, performSave])
+
   return (
     <section className="file-viewer office-workbook" aria-label="Tablo önizlemesi">
       {truncated && (
         <p role="status" className="office-truncated">
           Büyük tablo kısaltıldı (en fazla 100.000 satır ve 1.000.000 hücre).
         </p>
+      )}
+      {canEdit && (
+        <div className="rich-viewer-toolbar">
+          <button
+            type="button"
+            data-testid="toggle-edit-btn"
+            aria-pressed={editing}
+            onClick={() => {
+              setEditing((prev) => !prev)
+              setActiveCell(null)
+              setSavedFeedback(false)
+            }}
+          >
+            {editing ? 'Salt Okunur' : 'Düzenle'}
+          </button>
+          {editing && (
+            <>
+              <button
+                type="button"
+                data-testid="sheet-add-row"
+                onClick={() =>
+                  mutateActiveSheet((rows) => [
+                    ...rows,
+                    Array.from({ length: Math.max(1, rows[0]?.length ?? 1) }, () => '')
+                  ])
+                }
+              >
+                + Satır
+              </button>
+              <button
+                type="button"
+                data-testid="sheet-add-col"
+                onClick={() =>
+                  mutateActiveSheet((rows) =>
+                    rows.length === 0 ? [['Sütun 1']] : rows.map((row) => [...row, ''])
+                  )
+                }
+              >
+                + Sütun
+              </button>
+              <button
+                type="button"
+                disabled={!sheet || sheet.rows.length <= 1}
+                onClick={() => mutateActiveSheet((rows) => rows.slice(0, -1))}
+              >
+                Son Satırı Sil
+              </button>
+              <button
+                type="button"
+                className="primary-btn"
+                data-testid="save-file-btn"
+                disabled={!dirty || saving}
+                onClick={() => void performSave()}
+              >
+                {saving ? 'Kaydediliyor…' : 'Kaydet'}
+              </button>
+              <button
+                type="button"
+                data-testid="save-as-btn"
+                disabled={saving}
+                onClick={() => void handleSaveAs()}
+              >
+                Farklı Kaydet
+              </button>
+              <button
+                type="button"
+                data-testid="revert-file-btn"
+                disabled={!dirty || saving}
+                onClick={handleRevert}
+              >
+                Geri Al
+              </button>
+            </>
+          )}
+          {savedFeedback && (
+            <span className="editor-status-text is-saved" data-testid="save-success-status">
+              Kaydedildi
+            </span>
+          )}
+          {saveError && (
+            <span className="editor-status-text is-invalid" role="alert">
+              {saveError}
+            </span>
+          )}
+        </div>
       )}
       <div className="office-sheet-tabs" role="tablist" aria-label="Sayfalar">
         {sheets.map((item) => (
@@ -65,7 +251,10 @@ function SpreadsheetPreview({
             role="tab"
             aria-selected={selectedSheet === item.name}
             key={item.name}
-            onClick={() => setSelectedSheet(item.name)}
+            onClick={() => {
+              setSelectedSheet(item.name)
+              setActiveCell(null)
+            }}
           >
             {item.name}
           </button>
@@ -88,14 +277,58 @@ function SpreadsheetPreview({
                   <td colSpan={columnCount} style={{ height: firstRow * rowHeight, padding: 0 }} />
                 </tr>
               )}
-              {visibleRows.map((row, index) => (
-                <tr key={firstRow + index} style={{ height: rowHeight }}>
-                  <th scope="row">{firstRow + index + 1}</th>
-                  {row.map((cell, cellIndex) => (
-                    <td key={cellIndex}>{formatCell(cell)}</td>
-                  ))}
-                </tr>
-              ))}
+              {visibleRows.map((row, index) => {
+                const rowIndex = firstRow + index
+                return (
+                  <tr key={rowIndex} style={{ height: rowHeight }}>
+                    <th scope="row">{rowIndex + 1}</th>
+                    {row.map((cell, cellIndex) => {
+                      const isCellActive =
+                        editing && activeCell?.row === rowIndex && activeCell?.col === cellIndex
+                      return (
+                        <td
+                          key={cellIndex}
+                          className={editing ? 'is-editable-cell' : undefined}
+                          data-testid={editing ? `sheet-cell-${rowIndex}-${cellIndex}` : undefined}
+                          onClick={
+                            editing
+                              ? () => setActiveCell({ row: rowIndex, col: cellIndex })
+                              : undefined
+                          }
+                        >
+                          {isCellActive ? (
+                            <input
+                              type="text"
+                              autoFocus
+                              className="editor-cell-input"
+                              data-testid={`sheet-cell-input-${rowIndex}-${cellIndex}`}
+                              value={formatCell(cell)}
+                              onChange={(event) => {
+                                const parsedVal = parseEditedCellInput(event.target.value)
+                                mutateActiveSheet((allRows) =>
+                                  allRows.map((r, rIdx) =>
+                                    rIdx === rowIndex
+                                      ? r.map((c, cIdx) => (cIdx === cellIndex ? parsedVal : c))
+                                      : r
+                                  )
+                                )
+                              }}
+                              onBlur={() => setActiveCell(null)}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter' || event.key === 'Escape') {
+                                  setActiveCell(null)
+                                }
+                              }}
+                            />
+                          ) : (
+                            formatCell(cell)
+                          )}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                )
+              })}
               {bottomRows > 0 && (
                 <tr aria-hidden="true">
                   <td
@@ -367,7 +600,14 @@ export function OfficeViewerView({
   }
   if (preview.kind === 'docx') return <OfficeDocumentPreview file={file} html={preview.html} />
   if (preview.kind === 'workbook') {
-    return <SpreadsheetPreview sheets={preview.sheets} truncated={preview.truncated} />
+    return (
+      <SpreadsheetPreview
+        file={file}
+        sheets={preview.sheets}
+        truncated={preview.truncated}
+        context={context}
+      />
+    )
   }
   return <PresentationPreview slides={preview.slides} truncated={preview.truncated} />
 }

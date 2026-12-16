@@ -90,6 +90,7 @@ export const translations = {
     'shortcuts.prevTab': 'Önceki sekmeye geç',
     'shortcuts.gotoOffset': 'Hex offset’e atla (Analiz/Hex görünümünde)',
     'shortcuts.find': 'Metadata / ağaç aramasına odaklan',
+    'shortcuts.save': 'Değişiklikleri kaydet (düzenleme modunda)',
     'shortcuts.convert': 'Açık dosyayı başka formata dönüştür',
     'shortcuts.settings': 'Ayarları aç',
     'shortcuts.help': 'Klavye kısayollarını göster',
@@ -122,6 +123,13 @@ export const translations = {
     'convert.cat.gis': 'Harita (GIS)',
     'convert.cat.3d': '3B & CAD',
     'convert.cat.text': 'Metin',
+    'infoBar.unsavedChanges': 'Kaydedilmemiş değişiklikler',
+    'tabs.unsaved': 'Kaydedilmemiş değişiklikler var',
+    'edit.unsavedTitle': 'Kaydedilmemiş Değişiklikler',
+    'edit.unsavedMessage':
+      '"{name}" dosyasında kaydedilmemiş değişiklikler var. Kaydetmeden kapatmak istiyor musunuz?',
+    'edit.discardAndClose': 'Kaydetmeden Kapat',
+    'edit.cancelClose': 'İptal',
     'error.viewerFallback': '{message} Dosya Analiz (Hex) görünümünde açıldı.',
     'error.crashFallback':
       'Görüntüleyici beklenmedik bir hata verdi; sekme Analiz (Hex) görünümüne geçirildi.'
@@ -213,6 +221,7 @@ export const translations = {
     'shortcuts.prevTab': 'Switch to previous tab',
     'shortcuts.gotoOffset': 'Jump to Hex offset (in Hex/Analysis view)',
     'shortcuts.find': 'Focus metadata / folder search',
+    'shortcuts.save': 'Save changes (in edit mode)',
     'shortcuts.convert': 'Convert open file to another format',
     'shortcuts.settings': 'Open settings',
     'shortcuts.help': 'Show keyboard shortcuts',
@@ -245,6 +254,12 @@ export const translations = {
     'convert.cat.gis': 'Map (GIS)',
     'convert.cat.3d': '3D & CAD',
     'convert.cat.text': 'Text',
+    'infoBar.unsavedChanges': 'Unsaved changes',
+    'tabs.unsaved': 'Has unsaved changes',
+    'edit.unsavedTitle': 'Unsaved Changes',
+    'edit.unsavedMessage': '"{name}" has unsaved changes. Close without saving?',
+    'edit.discardAndClose': 'Close Without Saving',
+    'edit.cancelClose': 'Cancel',
     'error.viewerFallback': '{message} Opened in Analysis (Hex) view.',
     'error.crashFallback': 'The viewer crashed unexpectedly; switched tab to Analysis (Hex) view.'
   }

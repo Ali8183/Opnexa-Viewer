@@ -27,6 +27,7 @@ import type {
   DatabasePage,
   GISDocument,
   HashProgress,
+  HexBytePatch,
   ImageConversionResult,
   LegacyDocument,
   MediaProbeInfo,
@@ -42,7 +43,9 @@ import type {
   PstMessageSummary,
   RecentEntry,
   SaveDialogResult,
+  SaveFileResult,
   ScientificDocument,
+  SpreadsheetSheet,
   StringsExtractionResult,
   ToolStatusSummary,
   UniversalConvertProgress,
@@ -143,6 +146,19 @@ declare global {
       exportFile(request: UniversalConvertRequest): Promise<UniversalConvertResult>
       cancelExport(jobId: string): Promise<void>
       onExportProgress(callback: (progress: UniversalConvertProgress) => void): () => void
+      pickSaveAsPath(sourcePath: string, extension?: string): Promise<SaveDialogResult>
+      saveTextFile(path: string, text: string): Promise<SaveFileResult>
+      saveBinaryFile(path: string, bytes: Uint8Array): Promise<SaveFileResult>
+      saveWorkbookFile(
+        path: string,
+        sheets: SpreadsheetSheet[],
+        format: 'xlsx' | 'ods' | 'csv' | 'tsv'
+      ): Promise<SaveFileResult>
+      patchBinaryFile(
+        sourcePath: string,
+        outputPath: string,
+        patches: HexBytePatch[]
+      ): Promise<SaveFileResult>
     }
   }
 }

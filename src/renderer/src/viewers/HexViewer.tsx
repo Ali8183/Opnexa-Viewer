@@ -16,7 +16,9 @@ export const HexViewer: Viewer = {
       key: `${file.path}:${file.size}`,
       file,
       initialBytes: content,
-      defaultMinLength: context?.settings?.defaultStringsMinLength
+      defaultMinLength: context?.settings?.defaultStringsMinLength,
+      onDirtyChange: context?.onDirtyChange,
+      onFileSaved: context?.onFileSaved
     })
   }
 }

@@ -1704,3 +1704,131 @@ button:hover {
   justify-content: flex-end;
   gap: 10px;
 }
+
+.tab-dirty-dot {
+  color: #f59e0b;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.unsaved-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid #f59e0b;
+  color: #fbbf24;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.unsaved-dialog {
+  width: min(460px, 92vw);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ev-c-gray-2);
+  background: var(--color-background-soft);
+}
+
+.editor-status-text {
+  font-size: 12px;
+  color: var(--ev-c-text-2);
+}
+
+.editor-status-text.is-saved {
+  color: #22c55e;
+  font-weight: 600;
+}
+
+.editor-status-text.is-invalid {
+  color: #f87171;
+  font-weight: 600;
+}
+
+.editor-split-pane {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  flex: 1;
+  min-height: 360px;
+  padding: 12px;
+  overflow: auto;
+}
+
+.editor-textarea {
+  width: 100%;
+  min-height: 340px;
+  padding: 12px;
+  border: 1px solid var(--ev-c-gray-2);
+  border-radius: 6px;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.editor-cell-input {
+  width: 100%;
+  min-width: 80px;
+  padding: 2px 6px;
+  border: 1px solid var(--color-accent);
+  border-radius: 3px;
+  background: var(--color-background);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.office-sheet-viewport td.is-editable-cell {
+  cursor: cell;
+}
+
+.image-edit-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ev-c-gray-2);
+  background: var(--color-background-soft);
+  font-size: 12px;
+}
+
+.image-edit-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hex-cell.is-patched {
+  background: rgba(245, 158, 11, 0.25);
+  color: #fbbf24;
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+.hex-cell.is-editable {
+  cursor: pointer;
+}
+
+.hex-cell-input {
+  width: 26px;
+  padding: 0 2px;
+  border: 1px solid var(--color-accent);
+  border-radius: 3px;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: inherit;
+  text-align: center;
+  text-transform: uppercase;
+}

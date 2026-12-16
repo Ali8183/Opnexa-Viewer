@@ -27,6 +27,12 @@ import {
   exportFileToFormat,
   inspectSourceFileForExport
 } from './exporter/registry'
+import {
+  atomicWriteBinaryFile,
+  atomicWriteTextFile,
+  patchBinaryBytes,
+  saveWorkbookFile
+} from './editor/fileWriter'
 import type { ExporterRuntime } from './exporter/types'
 import { getToolStatus, requireToolPath, resolveToolPath } from './tools/registry'
 import type { ToolRuntime } from './tools/registry'
@@ -1583,6 +1589,76 @@ if (gotSingleInstanceLock) {
         const job = activeConversions.get(jobId)
         if (job && job.sender.id === event.sender.id) job.controller.abort()
       })
+
+      ipcMain.handle(
+        'edit:pickSaveAsPath',
+        async (event, rawSourcePath: unknown, rawExtension: unknown) => {
+          const window = BrowserWindow.fromWebContents(event.sender)
+          if (!window) throw new Error('Bu pencere kaydetme penceresi açmaya yetkili değil.')
+          const sourcePath = requireAuthorizedPath(rawSourcePath)
+          const cleanExt =
+            typeof rawExtension === 'string' && /^[a-z0-9.]{1,16}$/i.test(rawExtension)
+              ? rawExtension.toLowerCase().replace(/^\./, '')
+              : extname(sourcePath).slice(1).toLowerCase()
+          const result = await dialog.showSaveDialog(window, {
+            title: 'Farklı Kaydet',
+            defaultPath: sourcePath,
+            filters: cleanExt
+              ? [{ name: cleanExt.toUpperCase(), extensions: [cleanExt] }]
+              : undefined
+          })
+          if (result.canceled || !result.filePath) {
+            return { canceled: true, filePath: null }
+          }
+          await authorizeFilePath(result.filePath)
+          return { canceled: false, filePath: result.filePath }
+        }
+      )
+
+      ipcMain.handle('edit:saveText', async (event, rawPath: unknown, rawText: unknown) => {
+        requireApplicationWindow(event.sender)
+        const filePath = requireAuthorizedPath(rawPath)
+        if (typeof rawText !== 'string') throw new TypeError('Geçersiz metin içeriği.')
+        return atomicWriteTextFile(filePath, rawText)
+      })
+
+      ipcMain.handle('edit:saveBinary', async (event, rawPath: unknown, rawBytes: unknown) => {
+        requireApplicationWindow(event.sender)
+        const filePath = requireAuthorizedPath(rawPath)
+        if (!(rawBytes instanceof Uint8Array)) {
+          throw new TypeError('Geçersiz ikili içerik.')
+        }
+        return atomicWriteBinaryFile(filePath, rawBytes)
+      })
+
+      ipcMain.handle(
+        'edit:saveWorkbook',
+        async (event, rawPath: unknown, rawSheets: unknown, rawFormat: unknown) => {
+          requireApplicationWindow(event.sender)
+          const filePath = requireAuthorizedPath(rawPath)
+          if (!Array.isArray(rawSheets)) throw new TypeError('Geçersiz tablo verisi.')
+          if (
+            rawFormat !== 'xlsx' &&
+            rawFormat !== 'ods' &&
+            rawFormat !== 'csv' &&
+            rawFormat !== 'tsv'
+          ) {
+            throw new TypeError('Desteklenmeyen tablo kayıt biçimi.')
+          }
+          return saveWorkbookFile(filePath, rawSheets, rawFormat)
+        }
+      )
+
+      ipcMain.handle(
+        'edit:patchHex',
+        async (event, rawSourcePath: unknown, rawOutputPath: unknown, rawPatches: unknown) => {
+          requireApplicationWindow(event.sender)
+          const sourcePath = requireAuthorizedPath(rawSourcePath)
+          const outputPath = requireAuthorizedPath(rawOutputPath)
+          if (!Array.isArray(rawPatches)) throw new TypeError('Geçersiz byte yama listesi.')
+          return patchBinaryBytes(sourcePath, outputPath, rawPatches)
+        }
+      )
 
       createWindow()
 

@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FileInfo } from '../../../shared/types'
 import { TextViewer } from './textViewerPlugin'
 
 const monacoMock = vi.hoisted(() => ({
   create: vi.fn(),
-  dispose: vi.fn()
+  dispose: vi.fn(),
+  updateOptions: vi.fn(),
+  getValue: vi.fn(() => 'const value = 1'),
+  setValue: vi.fn(),
+  onDidChangeModelContent: vi.fn(() => ({ dispose: vi.fn() }))
 }))
 
 vi.mock('./monacoSetup', () => ({
@@ -32,7 +36,17 @@ describe('TextViewer', () => {
   beforeEach(() => {
     monacoMock.create.mockReset()
     monacoMock.dispose.mockReset()
-    monacoMock.create.mockReturnValue({ dispose: monacoMock.dispose })
+    monacoMock.updateOptions.mockReset()
+    monacoMock.getValue.mockClear()
+    monacoMock.setValue.mockReset()
+    monacoMock.onDidChangeModelContent.mockClear()
+    monacoMock.create.mockReturnValue({
+      dispose: monacoMock.dispose,
+      updateOptions: monacoMock.updateOptions,
+      getValue: monacoMock.getValue,
+      setValue: monacoMock.setValue,
+      onDidChangeModelContent: monacoMock.onDidChangeModelContent
+    })
   })
 
   afterEach(() => cleanup())
@@ -55,5 +69,13 @@ describe('TextViewer', () => {
   it('shows a truncation notice for files larger than 5 MB', async () => {
     render(<>{TextViewer.render({ ...textFile, size: 6 * 1024 * 1024 }, 'truncated text')}</>)
     expect(await screen.findByText('Dosya kısaltıldı. İlk 5 MB gösteriliyor.')).toBeTruthy()
+  })
+
+  it('switches Monaco from read-only to editable mode when Düzenle is clicked', async () => {
+    render(<>{TextViewer.render(textFile, 'const value = 1')}</>)
+    const toggleBtn = await screen.findByTestId('toggle-edit-btn')
+    fireEvent.click(toggleBtn)
+    expect(monacoMock.updateOptions).toHaveBeenCalledWith({ readOnly: false })
+    expect(await screen.findByTestId('save-file-btn')).toBeTruthy()
   })
 })
