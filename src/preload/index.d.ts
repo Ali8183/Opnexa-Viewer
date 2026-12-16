@@ -14,6 +14,7 @@ import type {
   EbookDocument,
   EntropyAnalysisResult,
   ExecutableDocument,
+  ExportTargetOption,
   ComicBook,
   FileAnalysisMeta,
   FileChunkResult,
@@ -40,9 +41,13 @@ import type {
   PstMessageDetail,
   PstMessageSummary,
   RecentEntry,
+  SaveDialogResult,
   ScientificDocument,
   StringsExtractionResult,
   ToolStatusSummary,
+  UniversalConvertProgress,
+  UniversalConvertRequest,
+  UniversalConvertResult,
   UpdateCheckResult
 } from '../shared/types'
 
@@ -133,6 +138,11 @@ declare global {
       getAboutInfo(): Promise<AboutInfo>
       checkForUpdates(): Promise<UpdateCheckResult>
       openReleasePage(url: string): Promise<void>
+      getExportTargets(path: string): Promise<ExportTargetOption[]>
+      pickExportDestination(sourcePath: string, targetFormat: string): Promise<SaveDialogResult>
+      exportFile(request: UniversalConvertRequest): Promise<UniversalConvertResult>
+      cancelExport(jobId: string): Promise<void>
+      onExportProgress(callback: (progress: UniversalConvertProgress) => void): () => void
     }
   }
 }

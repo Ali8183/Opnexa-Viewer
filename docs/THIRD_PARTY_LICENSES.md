@@ -16,6 +16,7 @@ Uygulamanın kendi kaynak kodu **MIT** lisansı altındadır ([`LICENSE`](../LIC
 | `dompurify` | `3.5.1` | `MPL-2.0 OR Apache-2.0` (`Apache-2.0` seçili) | Seçime bağlı (`Apache-2.0` uyumlu) | Gömülü (Vite renderer bundle) | https://github.com/cure53/DOMPurify | `node_modules/dompurify/LICENSE` |
 | `jszip` | `3.10.2` | `MIT OR GPL-3.0-or-later` (`MIT` seçili) | Hayır (`MIT` seçili) | Gömülü (npm bağımlılığı) | https://github.com/Stuk/jszip | `node_modules/jszip/LICENSE.markdown` |
 | `djvu-rs` (WASM) | `0.46.0` | `MIT` | Hayır | Gömülü (`out/renderer/assets/djvu_rs_bg*.wasm`) | https://github.com/matyushkin/djvu-rs | `resources/licenses/djvu-rs-MIT.txt` |
+| `pdf-lib` / `fontkit` / `pngjs` / `fflate` / `js-yaml` | `1.17.1` / `3.0.0` / `7.0.0` / `0.8.3` / `4.3.2` | `MIT` | Hayır | Gömülü (`app.asar` — dönüştürücü eklentileri) | İlgili GitHub depoları | `node_modules/*/LICENSE*` |
 | `mdb-reader` / `pst-extractor` / `fzstd` | `3.2.2` / `1.12.0` / `0.1.1` | `MIT` | Hayır | Gömülü (`app.asar`; `pst-extractor/example` hariç) | İlgili GitHub depoları | `node_modules/*/LICENSE` |
 | `jsfive` | `0.4.2` | `Public Domain` (`LICENSE.txt`) | Hayır | Gömülü (`app.asar`) | https://github.com/usnistgov/jsfive | `node_modules/jsfive/LICENSE.txt` |
 | `xlsx` (SheetJS CE) / `pdfjs-dist` | `0.20.3` / `6.5.438` | `Apache-2.0` | Hayır | Gömülü (`app.asar` / Vite renderer) | https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz | `node_modules/*/LICENSE` |

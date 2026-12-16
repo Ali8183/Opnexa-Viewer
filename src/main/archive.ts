@@ -14,7 +14,7 @@ import { ensureExecutablePermission, runBinaryExecutable } from './tools/run'
 const MAX_COMPRESSED_STREAM_READ_BYTES = 64 * 1024 * 1024
 const MAX_DECOMPRESSED_SCAN_BYTES = 128 * 1024 * 1024
 
-function resolveArchiveBinaryPath(binaryPath: string): string {
+export function resolveArchiveBinaryPath(binaryPath: string): string {
   if (
     binaryPath === path7za &&
     process.resourcesPath &&

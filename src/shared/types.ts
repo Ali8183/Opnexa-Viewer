@@ -760,3 +760,56 @@ export interface Viewer {
   render(file: FileInfo, content: ViewerContent, context?: ViewerRenderContext): ReactNode
   loadContent?(file: FileInfo, context?: ViewerLoadContext): Promise<ViewerContent>
 }
+
+export type ExportTargetCategory =
+  'image' | 'document' | 'spreadsheet' | 'data' | 'media' | 'archive' | 'gis' | '3d' | 'text'
+
+export type ExportEngineKind = 'builtin' | 'ffmpeg' | 'imagemagick' | 'libreoffice' | 'ghostscript'
+
+export interface ExportTargetOption {
+  targetFormat: string
+  label: string
+  category: ExportTargetCategory
+  extensions: string[]
+  mimeType: string
+  engine: ExportEngineKind
+  requiresComponent?: OptionalComponentId
+  componentInstalled?: boolean
+  componentConfigured?: boolean
+  lossless?: boolean
+  description?: string
+}
+
+export interface UniversalConvertOptions {
+  quality?: number
+  pretty?: boolean
+  pageIndex?: number
+  delimiter?: ',' | ';' | '\t'
+}
+
+export interface UniversalConvertRequest {
+  sourcePath: string
+  outputPath: string
+  targetFormat: string
+  jobId: string
+  options?: UniversalConvertOptions
+}
+
+export interface UniversalConvertResult {
+  outputPath: string
+  targetFormat: string
+  bytesWritten: number
+  verified: boolean
+  warnings: string[]
+}
+
+export interface UniversalConvertProgress {
+  jobId: string
+  percent: number
+  stage?: string
+}
+
+export interface SaveDialogResult {
+  canceled: boolean
+  filePath: string | null
+}

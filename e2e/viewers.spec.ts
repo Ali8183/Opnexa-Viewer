@@ -1789,6 +1789,106 @@ test('About dialog check-updates button queries mock release server cleanly and 
   await awaitNoConsoleErrors()
 })
 
+test('Universal file converter converts Turkish JSON -> YAML and PNG -> BMP/PDF via ConvertModal and opens result in new tab', async () => {
+  const jsonSource = await writeFixture(
+    'e2e-convert-source.json',
+    JSON.stringify(
+      {
+        uygulama: 'Opnexa',
+        aciklama: 'Türkçe içerik koruma testi',
+        ilce: 'Çankaya',
+        rakamlar: [1, 2, 3]
+      },
+      null,
+      2
+    )
+  )
+  const yamlOutPath = join(fixtureDirectory, 'e2e-convert-output.yaml')
+
+  await app.evaluate(({ dialog }) => {
+    const g = globalThis as {
+      __origShowSaveDialog?: typeof dialog.showSaveDialog
+      __e2eSaveTarget?: string
+    }
+    if (!g.__origShowSaveDialog) {
+      g.__origShowSaveDialog = dialog.showSaveDialog.bind(dialog)
+    }
+    dialog.showSaveDialog = (async () => ({
+      canceled: false,
+      filePath: g.__e2eSaveTarget ?? ''
+    })) as typeof dialog.showSaveDialog
+  })
+
+  try {
+    await dropFile(jsonSource, '45-convert-json-source', 'TextViewer')
+
+    await app.evaluate((_ctx, targetPath) => {
+      ;(globalThis as { __e2eSaveTarget?: string }).__e2eSaveTarget = targetPath
+    }, yamlOutPath)
+
+    await page.getByTestId('convert-file-btn').click()
+    await expect(page.getByTestId('convert-target-search')).toBeVisible()
+    await page.getByTestId('convert-target-search').fill('yaml')
+    await page.getByTestId('convert-target-yaml').click()
+    await page.getByTestId('convert-start-btn').click()
+
+    await expect(page.getByTestId('convert-success-banner')).toBeVisible({ timeout: 15000 })
+    const yamlContent = await readFile(yamlOutPath, 'utf8')
+    expect(yamlContent).toContain('Opnexa')
+    expect(yamlContent).toContain('Türkçe içerik koruma testi')
+    expect(yamlContent).toContain('Çankaya')
+
+    await capture('46-convert-modal-success')
+    await page.getByTestId('convert-open-new-tab').click()
+    await expect(page.locator('.file-info-bar')).toContainText('e2e-convert-output.yaml')
+
+    // İkinci senaryo: PNG resmini kısayol (Ctrl+Shift+S) ile BMP'ye dönüştür
+    const png = new PNG({ width: 4, height: 4 })
+    png.data.fill(200)
+    const pngSource = await writeFixture('e2e-convert-image.png', PNG.sync.write(png))
+    const bmpOutPath = join(fixtureDirectory, 'e2e-convert-image.bmp')
+
+    await dropFile(pngSource, '47-convert-png-source', 'ImageViewer')
+    await app.evaluate((_ctx, targetPath) => {
+      ;(globalThis as { __e2eSaveTarget?: string }).__e2eSaveTarget = targetPath
+    }, bmpOutPath)
+
+    await page.keyboard.press('Control+Shift+S')
+    await expect(page.getByTestId('convert-target-search')).toBeVisible()
+    await page.getByTestId('convert-target-bmp').click()
+    await page.getByTestId('convert-start-btn').click()
+    await expect(page.getByTestId('convert-success-banner')).toBeVisible({ timeout: 15000 })
+
+    const bmpBytes = await readFile(bmpOutPath)
+    expect(bmpBytes.subarray(0, 2).toString('ascii')).toBe('BM')
+
+    // PNG -> PDF dönüşümü
+    const pdfOutPath = join(fixtureDirectory, 'e2e-convert-image.pdf')
+    await app.evaluate((_ctx, targetPath) => {
+      ;(globalThis as { __e2eSaveTarget?: string }).__e2eSaveTarget = targetPath
+    }, pdfOutPath)
+    await page.getByTestId('convert-target-pdf').click()
+    await page.getByTestId('convert-start-btn').click()
+    await expect(page.getByTestId('convert-success-banner')).toBeVisible({ timeout: 15000 })
+    const pdfBytes = await readFile(pdfOutPath)
+    expect(pdfBytes.subarray(0, 5).toString('ascii')).toBe('%PDF-')
+
+    await page.getByRole('button', { name: 'Kapat', exact: true }).click()
+  } finally {
+    await app.evaluate(({ dialog }) => {
+      const g = globalThis as {
+        __origShowSaveDialog?: typeof dialog.showSaveDialog
+      }
+      if (g.__origShowSaveDialog) {
+        dialog.showSaveDialog = g.__origShowSaveDialog
+        delete g.__origShowSaveDialog
+      }
+    })
+  }
+
+  await awaitNoConsoleErrors()
+})
+
 function createMinimalChmFixture(): Buffer {
   const cword = (value: number): Buffer => {
     const bytes: number[] = []
@@ -2128,7 +2228,11 @@ async function findLocalFfmpegBinDir(): Promise<string | null> {
     if (depth < 0 || !existsSync(dir)) return null
     const entries = await readdir(dir, { withFileTypes: true })
     if (entries.some((e) => e.isFile() && e.name.toLowerCase() === targetExe)) {
-      return dir
+      const check = spawnSync(join(dir, targetExe), ['-version'], {
+        timeout: 5_000,
+        stdio: 'ignore'
+      })
+      if (check.status === 0) return dir
     }
     for (const entry of entries) {
       if (entry.isDirectory()) {

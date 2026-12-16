@@ -115,7 +115,17 @@ beforeEach(() => {
       currentVersion: '1.0.0',
       message: 'Depo adresi yapılandırılmadı.'
     }),
-    openReleasePage: vi.fn().mockResolvedValue(undefined)
+    openReleasePage: vi.fn().mockResolvedValue(undefined),
+    getExportTargets: vi.fn().mockResolvedValue([]),
+    pickExportDestination: vi.fn().mockResolvedValue({ canceled: true }),
+    exportFile: vi.fn().mockResolvedValue({
+      outputPath: '',
+      targetFormat: '',
+      bytesWritten: 0,
+      engine: 'builtin'
+    }),
+    cancelExport: vi.fn().mockResolvedValue(undefined),
+    onExportProgress: vi.fn().mockReturnValue(() => {})
   }
   Object.defineProperty(window, 'api', { configurable: true, value: api })
   Object.defineProperty(window.crypto, 'randomUUID', {

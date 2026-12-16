@@ -16,6 +16,7 @@ import type {
   EntropyAnalysisResult,
   ExecutableDocument,
   ComicBook,
+  ExportTargetOption,
   FileAnalysisMeta,
   FileChunkResult,
   FileHashesResult,
@@ -41,9 +42,13 @@ import type {
   PstMessageDetail,
   PstMessageSummary,
   RecentEntry,
+  SaveDialogResult,
   ScientificDocument,
   StringsExtractionResult,
   ToolStatusSummary,
+  UniversalConvertProgress,
+  UniversalConvertRequest,
+  UniversalConvertResult,
   UpdateCheckResult
 } from '../shared/types'
 
@@ -194,7 +199,22 @@ const api = {
   getToolStatuses: (): Promise<ToolStatusSummary[]> => ipcRenderer.invoke('tools:status'),
   getAboutInfo: (): Promise<AboutInfo> => ipcRenderer.invoke('app:getAboutInfo'),
   checkForUpdates: (): Promise<UpdateCheckResult> => ipcRenderer.invoke('app:checkForUpdates'),
-  openReleasePage: (url: string): Promise<void> => ipcRenderer.invoke('app:openReleasePage', url)
+  openReleasePage: (url: string): Promise<void> => ipcRenderer.invoke('app:openReleasePage', url),
+  getExportTargets: (path: string): Promise<ExportTargetOption[]> =>
+    ipcRenderer.invoke('export:getTargets', path),
+  pickExportDestination: (sourcePath: string, targetFormat: string): Promise<SaveDialogResult> =>
+    ipcRenderer.invoke('export:pickDestination', sourcePath, targetFormat),
+  exportFile: (request: UniversalConvertRequest): Promise<UniversalConvertResult> =>
+    ipcRenderer.invoke('export:convert', request),
+  cancelExport: (jobId: string): Promise<void> => ipcRenderer.invoke('export:cancel', jobId),
+  onExportProgress: (callback: (progress: UniversalConvertProgress) => void): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      progress: UniversalConvertProgress
+    ): void => callback(progress)
+    ipcRenderer.on('export:progress', listener)
+    return () => ipcRenderer.removeListener('export:progress', listener)
+  }
 }
 
 const sandboxedElectronInfo = {

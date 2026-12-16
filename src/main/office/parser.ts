@@ -5,6 +5,7 @@ import * as mammoth from 'mammoth'
 import * as XLSX from 'xlsx'
 import yauzl from 'yauzl'
 import type { OfficeSlide, SpreadsheetCell, SpreadsheetSheet } from '../../shared/types'
+import { decodeText } from '../textEncoding'
 
 export const MAX_OFFICE_ARCHIVE_ENTRIES = 10_000
 export const MAX_OFFICE_ARCHIVE_BYTES = 100 * 1024 * 1024
@@ -340,12 +341,21 @@ async function parseWorkbook(
   filePath: string
 ): Promise<{ kind: 'workbook'; sheets: SpreadsheetSheet[]; truncated: boolean }> {
   const fileBytes = await readFile(filePath)
-  const workbook = XLSX.read(fileBytes, {
-    type: 'buffer',
-    cellFormula: true,
-    cellText: false,
-    sheetRows: MAX_SPREADSHEET_ROWS + 1
-  })
+  const ext = extname(filePath).slice(1).toLowerCase()
+  const workbook =
+    ext === 'csv' || ext === 'tsv'
+      ? XLSX.read(decodeText(fileBytes).text, {
+          type: 'string',
+          cellFormula: true,
+          cellText: false,
+          sheetRows: MAX_SPREADSHEET_ROWS + 1
+        })
+      : XLSX.read(fileBytes, {
+          type: 'buffer',
+          cellFormula: true,
+          cellText: false,
+          sheetRows: MAX_SPREADSHEET_ROWS + 1
+        })
   let workbookTruncated = workbook.SheetNames.length > 256
   const sheets = workbook.SheetNames.slice(0, 256).map((name) => {
     const worksheet = workbook.Sheets[name]

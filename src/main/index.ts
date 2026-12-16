@@ -3,7 +3,7 @@ import type { OpenDialogOptions, WebContents } from 'electron'
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { open, readFile, realpath, stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
-import { basename, extname, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, extname, isAbsolute, join, resolve } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { detectFile, getFileErrorMessage } from './detect'
@@ -22,6 +22,12 @@ import {
 import { convertImageMagickFile, imageMagickExtensions } from './imageMagick'
 import { extractRawEmbeddedPreview } from './rawPreview'
 import { readFileMetadata } from './metadata'
+import {
+  collectTargetsForFile,
+  exportFileToFormat,
+  inspectSourceFileForExport
+} from './exporter/registry'
+import type { ExporterRuntime } from './exporter/types'
 import { getToolStatus, requireToolPath, resolveToolPath } from './tools/registry'
 import type { ToolRuntime } from './tools/registry'
 import { ComponentManager } from './components/manager'
@@ -1471,6 +1477,108 @@ if (gotSingleInstanceLock) {
       )
 
       ipcMain.handle('conversion:cancel', async (event, rawJobId: unknown) => {
+        const jobId = validateJobId(rawJobId)
+        const job = activeConversions.get(jobId)
+        if (job && job.sender.id === event.sender.id) job.controller.abort()
+      })
+
+      const getExporterRuntime = async (): Promise<ExporterRuntime> => {
+        const manager = getComponentManager()
+        const [toolRuntime, componentStatuses, sofficePath, gsPath] = await Promise.all([
+          getToolRuntimeAsync(),
+          manager.getStatuses(),
+          manager.getSofficePath(),
+          manager.getGhostscriptPath()
+        ])
+        return {
+          toolRuntime,
+          componentStatuses,
+          tempRoot: join(app.getPath('temp'), 'OpnexaViewer', 'export-staging'),
+          sofficePath,
+          gsPath
+        }
+      }
+
+      ipcMain.handle('export:getTargets', async (event, path: unknown) => {
+        requireApplicationWindow(event.sender)
+        const authorizedPath = requireAuthorizedPath(path)
+        const [sourceFile, runtime] = await Promise.all([
+          inspectSourceFileForExport(authorizedPath),
+          getExporterRuntime()
+        ])
+        return collectTargetsForFile(sourceFile, runtime)
+      })
+
+      ipcMain.handle(
+        'export:pickDestination',
+        async (event, rawSourcePath: unknown, rawTargetFormat: unknown) => {
+          const window = BrowserWindow.fromWebContents(event.sender)
+          if (!window) throw new Error('Bu pencere kaydetme penceresi açmaya yetkili değil.')
+          const sourcePath = requireAuthorizedPath(rawSourcePath)
+          if (typeof rawTargetFormat !== 'string' || !/^[a-z0-9.]{1,16}$/i.test(rawTargetFormat)) {
+            throw new TypeError('Hedef format uzantısı geçersiz.')
+          }
+          const cleanExt = rawTargetFormat.toLowerCase().replace(/^\./, '')
+          const sourceBase = basename(sourcePath).replace(/\.[^.]+$/, '') || 'converted'
+          const defaultPath = join(dirname(sourcePath), `${sourceBase}.${cleanExt}`)
+          const result = await dialog.showSaveDialog(window, {
+            title: 'Dönüştürülen Dosyayı Kaydet',
+            defaultPath,
+            filters: [{ name: cleanExt.toUpperCase(), extensions: [cleanExt] }]
+          })
+          return {
+            canceled: result.canceled,
+            filePath: result.canceled ? null : result.filePath || null
+          }
+        }
+      )
+
+      ipcMain.handle('export:convert', async (event, rawRequest: unknown) => {
+        requireApplicationWindow(event.sender)
+        if (typeof rawRequest !== 'object' || rawRequest === null) {
+          throw new TypeError('Dönüştürme isteği geçersiz.')
+        }
+        const req = rawRequest as Record<string, unknown>
+        const sourcePath = requireAuthorizedPath(req.sourcePath)
+        if (
+          typeof req.outputPath !== 'string' ||
+          req.outputPath.length === 0 ||
+          req.outputPath.includes('\0') ||
+          !isAbsolute(req.outputPath)
+        ) {
+          throw new TypeError('Geçerli bir mutlak çıktı dosya yolu gereklidir.')
+        }
+        if (typeof req.targetFormat !== 'string' || !/^[a-z0-9.]{1,16}$/i.test(req.targetFormat)) {
+          throw new TypeError('Hedef format geçersiz.')
+        }
+        const jobId = validateJobId(req.jobId)
+        const job = startConversion(event.sender, jobId)
+        try {
+          const runtime = await getExporterRuntime()
+          const result = await exportFileToFormat({
+            sourcePath,
+            outputPath: resolve(req.outputPath),
+            targetFormat: req.targetFormat,
+            runtime,
+            options:
+              typeof req.options === 'object' && req.options !== null
+                ? (req.options as Record<string, unknown>)
+                : {},
+            signal: job.controller.signal,
+            onProgress: (percent, stage) => {
+              if (event.sender.isDestroyed()) return
+              event.sender.send('export:progress', { jobId, percent, stage })
+            }
+          })
+          await authorizeFilePath(result.outputPath)
+          return result
+        } finally {
+          activeConversions.delete(jobId)
+          job.finish()
+        }
+      })
+
+      ipcMain.handle('export:cancel', async (event, rawJobId: unknown) => {
         const jobId = validateJobId(rawJobId)
         const job = activeConversions.get(jobId)
         if (job && job.sender.id === event.sender.id) job.controller.abort()

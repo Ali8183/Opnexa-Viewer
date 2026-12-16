@@ -10,6 +10,7 @@ import type {
 } from '../../shared/types'
 import { AboutModal } from './components/AboutModal'
 import { ComponentManagerPanel } from './components/ComponentManagerPanel'
+import { ConvertModal } from './components/ConvertModal'
 import { FolderExplorer } from './components/FolderExplorer'
 import { SettingsModal } from './components/SettingsModal'
 import { ShortcutsModal } from './components/ShortcutsModal'
@@ -88,6 +89,7 @@ function App(): React.JSX.Element {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [aboutOpen, setAboutOpen] = useState(false)
+  const [convertOpen, setConvertOpen] = useState(false)
   const [shellActionError, setShellActionError] = useState<string | null>(null)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [globalError, setGlobalError] = useState<string | null>(null)
@@ -202,6 +204,7 @@ function App(): React.JSX.Element {
       setSettingsOpen(false)
       setShortcutsOpen(false)
       setAboutOpen(false)
+      setConvertOpen(false)
       setShellActionError(null)
       let currentNow = Date.now()
       setTabsState((prev) => {
@@ -507,14 +510,24 @@ function App(): React.JSX.Element {
         setShortcutsOpen((open) => !open)
         return
       }
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === 's') {
+        if (activeTab && activeTab.content !== null) {
+          event.preventDefault()
+          setConvertOpen(true)
+        }
+        return
+      }
       if (event.key === 'Escape') {
         setSettingsOpen(false)
         setShortcutsOpen(false)
+        setAboutOpen(false)
+        setConvertOpen(false)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [
+    activeTab,
     activeTab?.metadataOpen,
     handleCloseTab,
     openFilesDialog,
@@ -683,6 +696,15 @@ function App(): React.JSX.Element {
         <ShortcutsModal language={settings.language} onClose={() => setShortcutsOpen(false)} />
       )}
       {aboutOpen && <AboutModal language={settings.language} onClose={() => setAboutOpen(false)} />}
+      {convertOpen && activeTab && (
+        <ConvertModal
+          file={activeTab.file}
+          language={settings.language}
+          onOpenComponents={() => setComponentsOpen(true)}
+          onOpenConvertedFile={(info) => void openFileInfos([info])}
+          onClose={() => setConvertOpen(false)}
+        />
+      )}
 
       <div className={`workspace-shell${activeFolder ? ' with-folder' : ''}`}>
         {activeFolder && (
@@ -741,6 +763,13 @@ function App(): React.JSX.Element {
                   <span>{t('infoBar.previewImagemagick')}</span>
                 )}
                 <span>{t('infoBar.viewer', { name: activeViewer.displayName })}</span>
+                <button
+                  type="button"
+                  data-testid="convert-file-btn"
+                  onClick={() => setConvertOpen(true)}
+                >
+                  {t('infoBar.convert')}
+                </button>
                 {activeViewer.id !== 'hex' && (
                   <button type="button" onClick={() => void openAsHex(activeTab)}>
                     {t('infoBar.analyzeHex')}
