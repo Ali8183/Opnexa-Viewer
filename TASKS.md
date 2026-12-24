@@ -2,6 +2,8 @@
 
 ## Yapıldı
 
+- README’ye İngilizce hızlı başlangıç ve masaüstü testlerinden STEP, SQLite, entropi ve JSON ekran örnekleri eklendi.
+
 - Electron + React + TypeScript iskeleti.
 - Viewer arayüzü ve registry.
 - İlk 64 KB veriyi gösteren HexViewer fallback.
