@@ -1,4 +1,23 @@
-# Opnexa Viewer (v1.0.0)
+# Opnexa Viewer
+
+Open local files offline in a read-only desktop viewer for Windows, macOS and Linux. Inspect a STEP model, browse a SQLite table or open an unfamiliar format in the hex viewer.
+
+![Opnexa Viewer](https://raw.githubusercontent.com/Ali8183/Ali8183/main/assets/opnexa.gif)
+
+*Screens from the project’s desktop test suite.*
+
+### Run from source
+
+Use Node.js 22 and npm. From the repository root, install the locked dependencies and start the Electron development app.
+
+```sh
+npm ci
+npm run dev
+```
+
+Drag a local JSON file into the window, then compare the text and analysis tabs. Run `npm test` to check the unit suite. Some formats require optional external components. See [format coverage](docs/FORMAT_COVERAGE.md) for limitations.
+
+## Türkçe
 
 Her tür dosyayı güvenli, çevrimdışı ve salt okunur biçimde inceleyebilen çok platformlu (Windows, macOS, Linux) Electron dosya görüntüleyici ve ikili analiz aracı. Uygulama adı, paket kimliği (`io.github.ali8183.opnexaviewer`), sürüm ve depo bilgileri tek bir merkezî sabitten ([`src/shared/appMetadata.ts`](src/shared/appMetadata.ts)) gelir.
 
