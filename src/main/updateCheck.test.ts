@@ -42,7 +42,7 @@ describe('updateCheck & allowlisted release opener', () => {
       const result = await checkForUpdates({ owner: '', repo: '' })
       expect(result).toEqual({
         status: 'not-configured',
-        currentVersion: '1.0.0',
+        currentVersion: '1.1.0',
         message: 'Depo adresi yapılandırılmadı.'
       })
       expect(fetchSpy).not.toHaveBeenCalled()

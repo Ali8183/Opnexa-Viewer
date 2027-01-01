@@ -8,7 +8,7 @@ export const APP_METADATA = {
   packageName: 'opnexa-viewer',
   appId: 'io.github.ali8183.opnexaviewer',
   executableName: 'OpnexaViewer',
-  version: '1.0.0',
+  version: '1.1.0',
   description: 'Offline universal file viewer and analyzer for every file format.',
   githubOwner: 'Ali8183',
   githubRepo: 'Opnexa-Viewer'

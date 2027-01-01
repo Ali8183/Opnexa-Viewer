@@ -310,6 +310,42 @@ function App(): React.JSX.Element {
     [openFileInfos, refreshRecents]
   )
 
+  const handleActiveTabDirtyChange = useCallback((dirty: boolean): void => {
+    const activeId = tabsStateRef.current.activeTabId
+    if (!activeId) return
+    setTabsState((prev) => setTabDirty(prev, activeId, dirty))
+  }, [])
+
+  const handleActiveTabFileSaved = useCallback(
+    (
+      savedResult: { filePath: string; bytesWritten: number; modifiedAt: number },
+      updatedContent?: ViewerContent
+    ): void => {
+      const currentTab = tabsStateRef.current.tabs.find(
+        (tab) => tab.id === tabsStateRef.current.activeTabId
+      )
+      if (!currentTab) return
+      if (savedResult.filePath === currentTab.file.path) {
+        updateTab(currentTab.id, (tab) => ({
+          ...tab,
+          dirty: false,
+          content: updatedContent !== undefined ? updatedContent : tab.content,
+          file: {
+            ...tab.file,
+            size: savedResult.bytesWritten,
+            modifiedAt: savedResult.modifiedAt
+          }
+        }))
+      } else {
+        void window.api
+          .getFileInfo(savedResult.filePath)
+          .then((info) => openFileInfos([info]))
+          .catch(() => undefined)
+      }
+    },
+    [openFileInfos, updateTab]
+  )
+
   const handleCloseTab = useCallback((tabId: string, force = false): void => {
     setShellActionError(null)
     const target = tabsStateRef.current.tabs.find((tab) => tab.id === tabId)
@@ -544,8 +580,8 @@ function App(): React.JSX.Element {
         setPendingCloseTabId(null)
       }
     }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
   }, [
     activeTab,
     activeTab?.metadataOpen,
@@ -897,27 +933,8 @@ function App(): React.JSX.Element {
                           ...tab,
                           file: { ...tab.file, ...changes }
                         })),
-                      onDirtyChange: (dirty) =>
-                        setTabsState((prev) => setTabDirty(prev, activeTab.id, dirty)),
-                      onFileSaved: (savedResult, updatedContent) => {
-                        if (savedResult.filePath === activeTab.file.path) {
-                          updateTab(activeTab.id, (tab) => ({
-                            ...tab,
-                            dirty: false,
-                            content: updatedContent !== undefined ? updatedContent : tab.content,
-                            file: {
-                              ...tab.file,
-                              size: savedResult.bytesWritten,
-                              modifiedAt: savedResult.modifiedAt
-                            }
-                          }))
-                        } else {
-                          void window.api
-                            .getFileInfo(savedResult.filePath)
-                            .then((info) => openFileInfos([info]))
-                            .catch(() => undefined)
-                        }
-                      },
+                      onDirtyChange: handleActiveTabDirtyChange,
+                      onFileSaved: handleActiveTabFileSaved,
                       openAsHex: () => {
                         void openAsHex(activeTab)
                       },

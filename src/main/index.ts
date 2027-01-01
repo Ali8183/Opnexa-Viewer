@@ -1576,8 +1576,8 @@ if (gotSingleInstanceLock) {
               event.sender.send('export:progress', { jobId, percent, stage })
             }
           })
-          await authorizeFilePath(result.outputPath)
-          return result
+          const authorizedOutputPath = await authorizeFilePath(result.outputPath)
+          return { ...result, outputPath: authorizedOutputPath }
         } finally {
           activeConversions.delete(jobId)
           job.finish()
@@ -1610,8 +1610,8 @@ if (gotSingleInstanceLock) {
           if (result.canceled || !result.filePath) {
             return { canceled: true, filePath: null }
           }
-          await authorizeFilePath(result.filePath)
-          return { canceled: false, filePath: result.filePath }
+          const authorizedPath = await authorizeFilePath(result.filePath)
+          return { canceled: false, filePath: authorizedPath }
         }
       )
 

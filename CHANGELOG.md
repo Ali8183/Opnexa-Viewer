@@ -1,5 +1,21 @@
 # Değişiklik Günlüğü (`CHANGELOG.md`)
 
+## [1.1.0] - 2027-01-01
+
+### Evrensel Dosya Dönüştürme, Uygulama İçi Düzenleme ve Paket Sertleştirme
+
+- **Evrensel Kayıpsız / İçerik Koruyan Dosya Dönüştürücü (`ConvertModal`, `Ctrl+Shift+S`)**:
+  - Modüler `src/main/exporter/` eklenti sistemiyle görseller (`png`/`jpg`/`webp`/`bmp`/`tiff`/`gif`/`ico`/`avif`/`tga`/`ppm` <-> birbirleri ve `pdf`), ses/video (isteğe bağlı LGPL `FFmpeg`), belge/tablolar (`xlsx`/`ods`/`csv`/`tsv`/`json`/`jsonl`/`html`/`txt`/`pdf`, `docx`/`rtf`/`pptx`/`md`/`html`, `pdf -> txt/md`, `Ghostscript -dSAFER`, `LibreOffice`), yapılandırılmış veri (`json`/`yaml`/`xml`/`toml`/`ini`/`ipynb`), arşivler (`zip`/`tar`/`tar.gz`/`7z` zip-bomb ve yol atlama korumalı), veritabanları (`sqlite`/`parquet`/`mdb`), GIS (`geojson`/`kml`/`gpx`), e-kitap/altyazı/çalma listesi/PIM/3B/CAD ve tüm bilinmeyen ikili dosyalar için `zip`/`tar.gz`/`7z`/`hex.txt`/`base64.txt` dönüştürme.
+  - Tüm dönüştürmeler geçici dosya üzerinden boşluk ve magic-byte doğrulamasından sonra atomik olarak kaydedilir; kaynak dosyanın üzerine doğrudan yazma reddedilir.
+- **Çoklu Biçimli Uygulama İçi Dosya Düzenleme (`Düzenle`, `Ctrl+S`)**:
+  - Varsayılan salt okunurluk korunarak açık seçmeli düzenleme modu eklendi: `TextViewer` (Monaco + `.json`/`.xml` canlı sözdizimi denetimi), `MarkdownViewer` (bölünmüş düzenleyici + canlı `DOMPurify` önizleme), `HtmlPreviewViewer` (`<iframe sandbox="">`), `SvgViewer`, `NotebookViewer` (`.ipynb` hücre ekleme/silme/sıralama/tür değiştirme), `OfficeViewer` (`xlsx`/`ods`/`csv`/`tsv` satır içi hücre + satır/sütun düzenleme), `ImageViewer` (`png`/`jpg`/`webp`/`bmp` döndürme/çevirme/filtre/boyutlandırma + yerel BMP kodlayıcı) ve `HexAnalysisView` (1 KB sayfalı bayt yamalama).
+  - Kirli sekme (`●`) göstergesi, `"Kaydedilmemiş değişiklikler"` rozeti, bellek boşaltımından koruma ve kapatırken `"Kaydetmeden Kapat"` onay penceresi.
+- **Düzeltmeler ve Güvenlik Sertleştirmesi**:
+  - `src/main/office/parser.ts`: CSV/TSV dosyaları `decodeText` UTF-8 ile okunarak Türkçe karakter bozulması (`mojibake`) giderildi.
+  - `electron-builder.yml`: Paketli uygulamada ana süreçten yüklenen `dxf-parser` modülünün dışlanma hatası düzeltildi.
+  - `src/main/index.ts`: `export:convert` ve `edit:pickSaveAsPath` çıktıları `realpath` ile yetkilendirilmiş kanonik yol olarak döndürülür (macOS `/var -> /private/var` uyumu).
+  - `1 GB` binary `Strings` OOM düzeltmesi (`src/main/analysis.ts`), paketli uygulamada DevTools/remote-debugging kilidi ve çok platformlu `.github/workflows/smoke.yml` eklendi.
+
 ## [1.0.0] - 2026-12-06
 
 ### İlk Kararlı Sürüm — **Opnexa Viewer** (`io.github.ali8183.opnexaviewer`)

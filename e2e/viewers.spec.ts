@@ -429,7 +429,7 @@ endsolid triangle
       return
     }
     if (req.url === '/repos/Ali8183/Opnexa-Viewer/releases/latest') {
-      const json = JSON.stringify({ tag_name: 'v1.0.0', body: 'Initial release' })
+      const json = JSON.stringify({ tag_name: 'v1.1.0', body: 'Release 1.1.0' })
       res.writeHead(200, {
         'content-type': 'application/json',
         'content-length': Buffer.byteLength(json)
@@ -1421,7 +1421,7 @@ test('Netpbm (.ppm), MBOX (.mbox) and 1.0 About/Licenses dialog render cleanly',
   const aboutDialog = page.getByRole('dialog', { name: 'Uygulama Hakkında' })
   await expect(aboutDialog).toBeVisible()
   await expect(aboutDialog).toContainText('Opnexa Viewer')
-  await expect(aboutDialog).toContainText('1.0.0')
+  await expect(aboutDialog).toContainText('1.1.0')
   await expect(aboutDialog.getByTestId('about-licenses-text')).toContainText('FFmpeg')
   await expect(aboutDialog.getByTestId('about-licenses-text')).toContainText('Ghostscript')
   await aboutDialog.getByRole('button', { name: 'Kapat' }).click()
@@ -1784,7 +1784,7 @@ test('About dialog check-updates button queries mock release server cleanly and 
 
   await page.getByRole('button', { name: 'Hakkında', exact: true }).click()
   await page.getByTestId('check-updates-button').click()
-  await expect(page.getByTestId('update-check-status')).toContainText('Uygulama güncel (1.0.0).')
+  await expect(page.getByTestId('update-check-status')).toContainText('Uygulama güncel (1.1.0).')
   await page.getByRole('button', { name: 'Kapat', exact: true }).click()
   await awaitNoConsoleErrors()
 })

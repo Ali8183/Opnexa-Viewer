@@ -105,6 +105,7 @@ function TextEditor({
   readOnly,
   resetCounter,
   onChange,
+  onRegisterGetter,
   theme = 'vs-dark',
   fontSize = 14
 }: {
@@ -113,6 +114,7 @@ function TextEditor({
   readOnly: boolean
   resetCounter: number
   onChange: (nextValue: string) => void
+  onRegisterGetter?: (getter: (() => string) | null) => void
   theme?: 'vs-dark' | 'vs'
   fontSize?: number
 }): React.JSX.Element {
@@ -141,12 +143,14 @@ function TextEditor({
       scrollBeyondLastLine: false
     })
     editorInstanceRef.current = editor
+    onRegisterGetter?.(() => editor.getValue())
 
     const subscription = editor.onDidChangeModelContent(() => {
       onChangeRef.current(editor.getValue())
     })
 
     return () => {
+      onRegisterGetter?.(null)
       subscription.dispose()
       editor.dispose()
       editorInstanceRef.current = null
@@ -224,6 +228,11 @@ export function TextViewerView({
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [savedFeedback, setSavedFeedback] = useState(false)
+  const getLatestValueRef = useRef<(() => string) | null>(null)
+
+  const handleRegisterGetter = useCallback((getter: (() => string) | null): void => {
+    getLatestValueRef.current = getter
+  }, [])
 
   const dirty = draftText !== savedText
   const syntaxError = useMemo(
@@ -246,13 +255,15 @@ export function TextViewerView({
       setSavedFeedback(false)
       try {
         const destination = targetPath ?? file.path
-        const result = await window.api.saveTextFile(destination, draftText)
+        const contentToSave = getLatestValueRef.current?.() ?? draftText
+        const result = await window.api.saveTextFile(destination, contentToSave)
         if (destination === file.path) {
-          setSavedText(draftText)
+          setSavedText(contentToSave)
+          setDraftText(contentToSave)
           setSavedFeedback(true)
           onDirtyChange?.(false)
         }
-        onFileSaved?.(result, destination === file.path ? draftText : undefined)
+        onFileSaved?.(result, destination === file.path ? contentToSave : undefined)
       } catch (cause) {
         setSaveError(cause instanceof Error ? cause.message : 'Dosya kaydedilemedi.')
       } finally {
@@ -390,6 +401,7 @@ export function TextViewerView({
             setDraftText(nextValue)
             setSavedFeedback(false)
           }}
+          onRegisterGetter={handleRegisterGetter}
           theme={monacoTheme}
           fontSize={fontSize}
         />
